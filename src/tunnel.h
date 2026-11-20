@@ -2,6 +2,7 @@
 #define LIBXTUN_TUNNEL_H
 
 #include "app_split_tunnel.h"
+#include "dispatch/dispatcher.h"
 #include "dns.h"
 #include "killswitch.h"
 #include "net/ip.h"
@@ -66,10 +67,11 @@ namespace libxtun
         void onUplinkChanged() override;
 
     private:
-        Tunnel() = default;
+        Tunnel();
 
         void emit(Event ev);
-        void detachProxyLocked(Proxy *proxy);
+        int applyLocked(const ProxyProfile &profile);
+        void teardownLocked();
 
         std::unique_ptr<TunDevice> m_device;
         std::unique_ptr<Router> m_router;
@@ -82,10 +84,10 @@ namespace libxtun
 
         std::mutex m_mutex;
         TunfactoryFunc m_tunfactory;
-        Proxy *m_proxy = nullptr;
         std::vector<net::IpPrefix> m_addrs;
         std::vector<net::IpAddress> m_dnsDefaults;
         int m_defaultMtu = 1420;
+        dispatch::Dispatcher m_dispatcher;
     };
 }
 

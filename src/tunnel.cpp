@@ -24,20 +24,26 @@ namespace libxtun
         constexpr int MIN_IPV6_MTU = 1280;
     }
 
+    Tunnel::Tunnel() : m_dispatcher(*this)
+    {
+    }
+
     Tunnel::~Tunnel()
     {
-        if (m_proxy) {
-            m_proxy->attachIo(nullptr);
-        }
-        if (m_device != nullptr) {
+        if (m_device) {
             m_device->stopMonitor();
             m_device->cancelRead();
         }
-        if (m_dns != nullptr) {
-            m_dns->revert();
+        std::unique_lock lock(m_mutex);
+        m_dispatcher.clear();
+        if (m_killswitch) {
+            m_killswitch->protect({}, {}, {});
         }
-        if (m_router != nullptr) {
+        if (m_router) {
             m_router->revert();
+        }
+        if (m_dns) {
+            m_dns->revert();
         }
     }
 
@@ -84,6 +90,7 @@ namespace libxtun
         }
 
         dev->startMonitor(*tun);
+        tun->emit(dev->up() ? Event::Up : Event::Down);
 
         if (auto rc = router->configureInterface(dev->name(), dev->ifIndex(), tun->m_addrs); rc != LIBXTUN_OK) {
             return fail(rc);
@@ -119,12 +126,43 @@ namespace libxtun
 
     int Tunnel::attachProxy(Proxy *proxy)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
+        std::unique_lock lock(m_mutex);
 
         if (proxy == nullptr) {
             return LIBXTUN_ERR_INVALID_ARGS;
         }
 
+        if (!m_dispatcher.attach(proxy)) {
+            return LIBXTUN_OK;
+        }
+
+        auto rc = applyLocked(m_dispatcher.profile());
+        if (rc == LIBXTUN_OK) {
+            return LIBXTUN_OK;
+        }
+
+        m_dispatcher.detach(proxy);
+        if (m_dispatcher.empty() || applyLocked(m_dispatcher.profile()) != LIBXTUN_OK) {
+            teardownLocked();
+        }
+
+        return rc;
+    }
+
+    void Tunnel::detachProxy(Proxy *proxy)
+    {
+        std::unique_lock lock(m_mutex);
+
+        if (!m_dispatcher.detach(proxy)) {
+            return;
+        }
+        if (m_dispatcher.empty() || applyLocked(m_dispatcher.profile()) != LIBXTUN_OK) {
+            teardownLocked();
+        }
+    }
+
+    int Tunnel::applyLocked(const ProxyProfile &profile)
+    {
         // Every failure below restores the old routes and KillSwitch rules,
         // then removes the temporary block of all apps.
         const auto failed = [this](int error) -> int {
@@ -148,7 +186,6 @@ namespace libxtun
             }
         }
 
-        ProxyProfile profile = proxy->profile();
         const std::vector<net::IpAddress> &resolvers = profile.dnsServers.empty() ? m_dnsDefaults : profile.dnsServers;
         int mtu = profile.mtu > 0 ? profile.mtu : m_defaultMtu;
         if (mtu < MIN_IPV6_MTU && std::ranges::any_of(m_addrs, [](const net::IpPrefix &addr) {
@@ -160,23 +197,12 @@ namespace libxtun
         if (m_killswitch != nullptr) {
             if (auto rc = m_killswitch->protect(profile.includeRoutes, profile.excludeRoutes, resolvers);
                 rc != LIBXTUN_OK) {
-                if (m_router != nullptr) {
-                    m_router->clearProxyRoutes();
-                }
-                detachProxyLocked(m_proxy);
-                if (m_dns != nullptr) {
-                    m_dns->revert();
-                }
-                m_killswitch->protect({}, {}, {});
                 return failed(rc);
             }
         }
 
-        if (m_proxy) {
-            detachProxyLocked(m_proxy);
-        }
-
         if (m_tunfactory) {
+            m_dispatcher.event(ProxyEvent::Down);
             if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
                 auto dev = createTunDevice();
                 if (auto err = dev->adoptFd(fd)) {
@@ -186,42 +212,23 @@ namespace libxtun
             } else {
                 return failed(LIBXTUN_ERR_DEVICE_CREATE);
             }
+            if (m_device->up()) {
+                m_dispatcher.event(ProxyEvent::Up);
+            }
         }
 
         if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
-            if (m_dns != nullptr) {
-                m_dns->revert();
-            }
-            m_router->clearProxyRoutes();
-            if (m_killswitch != nullptr) {
-                m_killswitch->protect({}, {}, {});
-            }
             return failed(LIBXTUN_ERR_SYSTEM);
         }
 
         if (m_router != nullptr) {
             if (auto rc = m_router->setProxyRoutes(profile.includeRoutes, profile.excludeRoutes); rc != LIBXTUN_OK) {
-                // FIXME(cd-amn): we are reverting too much in here. Should be rollback() or similar
-                m_router->revert();
-                if (m_dns != nullptr) {
-                    m_dns->revert();
-                }
-                if (m_killswitch != nullptr) {
-                    m_killswitch->protect({}, {}, {});
-                }
                 return failed(LIBXTUN_ERR_SYSTEM);
             }
         }
 
         if (m_dns != nullptr) {
             if (m_dns->apply(resolvers) != LIBXTUN_OK) {
-                m_dns->revert();
-                if (m_router != nullptr) {
-                    m_router->clearProxyRoutes();
-                }
-                if (m_killswitch != nullptr) {
-                    m_killswitch->protect({}, {}, {});
-                }
                 return failed(LIBXTUN_ERR_DNS);
             }
         }
@@ -229,49 +236,27 @@ namespace libxtun
         if (m_splitTunnel) {
             // On success the driver is engaged and the temporary block is removed.
             if (const auto error = m_splitTunnel->activate(m_device->ifIndex()); error != LIBXTUN_OK) {
-                if (m_dns != nullptr) {
-                    m_dns->revert();
-                }
-                if (m_router != nullptr) {
-                    m_router->clearProxyRoutes();
-                }
-                if (m_killswitch != nullptr) {
-                    m_killswitch->protect({}, {}, {});
-                }
                 return failed(error);
             }
         }
 
-        m_device->resetReadCancellation();
-
-        proxy->attachIo(this);
-        proxy->event(m_device->up() ? ProxyEvent::Up : ProxyEvent::Down);
-        m_proxy = proxy;
-
         return LIBXTUN_OK;
     }
 
-    void Tunnel::detachProxy(Proxy *proxy)
+    void Tunnel::teardownLocked()
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (proxy == nullptr || m_proxy != proxy) {
-            return;
-        }
-
         // Remove the exclusions first. deactivate() blocks all apps until the VPN settings are removed,
         // so excluded apps cannot go through the VPN routes in between.
         libxtun_error splitError = LIBXTUN_OK;
         if (m_splitTunnel) {
             splitError = m_splitTunnel->deactivate();
         }
+        if (m_router != nullptr) {
+            m_router->clearProxyRoutes();
+        }
         if (m_dns != nullptr) {
             m_dns->revert();
         }
-        if (m_router != nullptr) {
-            // FIXME(cd-amn): clear routes only for particular Proxy
-            m_router->clearProxyRoutes();
-        }
-        detachProxyLocked(proxy);
         if (m_killswitch != nullptr) {
             m_killswitch->protect({}, {}, {});
         }
@@ -283,34 +268,18 @@ namespace libxtun
         }
     }
 
-    void Tunnel::detachProxyLocked(Proxy *proxy)
-    {
-        if (proxy == nullptr || m_proxy != proxy) {
-            return;
-        }
-
-        // FIXME: this abstraction make sense for ONE to MANY model
-        (void)proxy;
-
-        m_proxy->event(ProxyEvent::Down);
-        m_proxy->attachIo(nullptr);
-        m_proxy = nullptr;
-    }
-
     void Tunnel::emit(Event ev)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_proxy == nullptr) {
-            return;
-        }
+        std::unique_lock lock(m_mutex);
 
+        // FIXME(cd-amn): why do we have 2 different-same type?
         switch (ev) {
-        case Event::Up: m_proxy->event(ProxyEvent::Up); break;
-        case Event::Down: m_proxy->event(ProxyEvent::Down); break;
-        case Event::MtuUpdate: m_proxy->event(ProxyEvent::MtuUpdate); break;
+        case Event::Up: m_dispatcher.event(ProxyEvent::Up); break;
+        case Event::Down: m_dispatcher.event(ProxyEvent::Down); break;
+        case Event::MtuUpdate: m_dispatcher.event(ProxyEvent::MtuUpdate); break;
         case Event::UplinkUpdate:
-            m_proxy->event(ProxyEvent::Down);
-            m_proxy->event(ProxyEvent::Up);
+            m_dispatcher.event(ProxyEvent::Down);
+            m_dispatcher.event(ProxyEvent::Up);
             break;
         }
     }
