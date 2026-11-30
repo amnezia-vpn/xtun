@@ -140,7 +140,16 @@ namespace libxtun
 
     int WindowsTunDevice::mtu() const noexcept
     {
-        return m_forcedMtu;
+        for (int family : { AF_INET, AF_INET6 }) {
+            MIB_IPINTERFACE_ROW row;
+            std::memset(&row, 0, sizeof(row));
+            row.Family = static_cast<ADDRESS_FAMILY>(family);
+            row.InterfaceIndex = static_cast<NET_IFINDEX>(m_ifIndex);
+            if (GetIpInterfaceEntry(&row) == NO_ERROR) {
+                return static_cast<int>(row.NlMtu);
+            }
+        }
+        return -1;
     }
 
     const std::string &WindowsTunDevice::name() const noexcept

@@ -9,6 +9,7 @@
 #include "util/cinterop.h"
 #include "util/result.h"
 #include "xtun.h"
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <mutex>
@@ -18,6 +19,11 @@
 
 namespace libxtun
 {
+    namespace
+    {
+        constexpr int MIN_IPV6_MTU = 1280;
+    }
+
     Tunnel::~Tunnel()
     {
         if (m_proxy) {
@@ -71,7 +77,11 @@ namespace libxtun
         if (auto rc = dev->open(); rc != LIBXTUN_OK) {
             return fail(rc);
         }
-        tun->m_defaultMtu = opts.mtu > 0 ? opts.mtu : dev->mtu();
+        if (opts.mtu > 0) {
+            tun->m_defaultMtu = opts.mtu;
+        } else if (const int interfaceMtu = dev->mtu(); interfaceMtu > 0) {
+            tun->m_defaultMtu = interfaceMtu;
+        }
 
         dev->startMonitor(*tun);
 
@@ -140,6 +150,12 @@ namespace libxtun
 
         ProxyProfile profile = proxy->profile();
         const std::vector<net::IpAddress> &resolvers = profile.dnsServers.empty() ? m_dnsDefaults : profile.dnsServers;
+        int mtu = profile.mtu > 0 ? profile.mtu : m_defaultMtu;
+        if (mtu < MIN_IPV6_MTU && std::ranges::any_of(m_addrs, [](const net::IpPrefix &addr) {
+                return addr.address().family() == AF_INET6;
+            })) {
+            mtu = MIN_IPV6_MTU;
+        }
 
         if (m_killswitch != nullptr) {
             if (auto rc = m_killswitch->protect(profile.includeRoutes, profile.excludeRoutes, resolvers);
@@ -161,7 +177,7 @@ namespace libxtun
         }
 
         if (m_tunfactory) {
-            if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, profile.mtu); fd >= 0) {
+            if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
                 auto dev = createTunDevice();
                 if (auto err = dev->adoptFd(fd)) {
                     return failed(err);
@@ -172,8 +188,7 @@ namespace libxtun
             }
         }
 
-        const int mtu = profile.mtu > 0 ? profile.mtu : m_defaultMtu;
-        if (m_router != nullptr && mtu > 0 && m_router->setMtu(mtu) != LIBXTUN_OK) {
+        if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
             if (m_dns != nullptr) {
                 m_dns->revert();
             }
