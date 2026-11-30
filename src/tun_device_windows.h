@@ -52,7 +52,6 @@ namespace libxtun
         std::atomic<bool> m_closing { false };
         std::atomic<bool> m_injectPending { false };
         std::atomic<int> m_running { 0 };
-        int m_forcedMtu = 1420;
         std::string m_name;
         int m_ifIndex = -1;
 
