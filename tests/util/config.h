@@ -277,7 +277,10 @@ namespace libxtun::test
     static std::vector<libxtun_proxy_proto> allProtos()
     {
         std::vector<libxtun_proxy_proto> res;
-        for (int i = LIBXTUN_PROXY_PROTO_AWG; i < LIBXTUN_PROXY_PROTO_LAST; i++) {
+        for (int i = LIBXTUN_PROXY_PROTO_AWG; i <= LIBXTUN_PROXY_PROTO_LAST; i++) {
+            if (i == LIBXTUN_PROXY_PROTO_XRAY) {
+                continue;
+            }
             res.push_back(static_cast<libxtun_proxy_proto>(i));
         }
         return res;

@@ -45,7 +45,8 @@ const char *libxtun_strerror(int error);
 enum libxtun_proxy_proto {
     LIBXTUN_PROXY_PROTO_AWG = 1,
     LIBXTUN_PROXY_PROTO_XRAY = 2,
-    LIBXTUN_PROXY_PROTO_LAST = LIBXTUN_PROXY_PROTO_XRAY,
+    LIBXTUN_PROXY_PROTO_DIRECT = 3,
+    LIBXTUN_PROXY_PROTO_LAST = LIBXTUN_PROXY_PROTO_DIRECT,
 };
 
 enum libxtun_status {
