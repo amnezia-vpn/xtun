@@ -5,15 +5,41 @@
 #include "proxy.h"
 #include "tunnel_io.h"
 #include <algorithm>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <ranges>
 #include <span>
 #include <thread>
 #include <utility>
+#include <vector>
 
 namespace libxtun::dispatch
 {
+    namespace
+    {
+        std::vector<net::IpPrefix> splitAround(const net::IpPrefix &excludes, std::span<const net::IpPrefix> includes)
+        {
+            std::vector<net::IpPrefix> pieces;
+            std::vector<net::IpPrefix> pending { excludes };
+            while (!pending.empty()) {
+                const net::IpPrefix range = pending.back();
+                pending.pop_back();
+                if (std::ranges::any_of(includes, [&](const net::IpPrefix &include) { return include.contains(range); })) {
+                    continue;
+                }
+                if (std::ranges::none_of(includes, [&](const net::IpPrefix &include) { return range.contains(include); })) {
+                    pieces.push_back(range);
+                    continue;
+                }
+                const auto [lower, upper] = range.bisect();
+                pending.push_back(upper);
+                pending.push_back(lower);
+            }
+            return pieces;
+        }
+    }
+
     Dispatcher::Dispatcher(TunnelIo &io) : m_io(io)
     {
         m_classifiers.push_back(std::make_unique<IpClassifier>());
@@ -132,38 +158,33 @@ namespace libxtun::dispatch
                 }
             }
             for (const auto &include : profile.includeRoutes) {
-                const bool known = std::ranges::any_of(merged.includeRoutes, [&](const net::IpPrefix &prefix) {
-                    return prefix.bits() == include.bits() && prefix.address() == include.address();
-                });
+                const bool known = std::ranges::find(merged.includeRoutes, include) != merged.includeRoutes.end();
                 if (!known) {
                     merged.includeRoutes.push_back(include);
                 }
             }
             for (const auto &exclude : profile.excludeRoutes) {
-                // the logic below as written:
-                // throw away any excludes, that are fully covered by any of other's include route
-                // this will not cover any cases of ~bad~ partial overlaps, like
-                //      A wants to exclude 192.0.0.0/16
-                //      B wants to include 192.0.0.0/24
-                //
-                // and it looks like the situation is unresolvable without subnets calculations,
-                // which is bad as a general idea - it will end up with a LOT of extra subnets
-                // being generated.
-                //
-                // the only idiomatic way to fix it without any workarounds is to assign subnet
-                // wider than /32, with specific addresses assigned to specific Proxy instances
-                // and making a routing around it. so:
-                // TODO(cd-amn): make per-proxy routing to specific subnets
-                const bool wanted = std::ranges::any_of(profiles, [&](const ProxyProfile &other) {
-                    return &other != &profile && std::ranges::any_of(other.includeRoutes, [&](const net::IpPrefix &include) {
-                        return include.bits() <= exclude.bits() && include.contains(exclude.address());
-                    });
+                const bool covered = std::ranges::any_of(profiles, [&](const ProxyProfile &other) {
+                    const auto contains = [&](const net::IpPrefix &prefix) { return prefix.contains(exclude); };
+                    return &other != &profile && std::ranges::any_of(other.includeRoutes, contains)
+                           && std::ranges::none_of(other.excludeRoutes, contains);
                 });
-                const bool known = std::ranges::any_of(merged.excludeRoutes, [&](const net::IpPrefix &prefix) {
-                    return prefix.bits() == exclude.bits() && prefix.address() == exclude.address();
-                });
-                if (!known && !wanted) {
-                    merged.excludeRoutes.push_back(exclude);
+                if (covered) {
+                    continue;
+                }
+                std::vector<net::IpPrefix> nestedIncludes;
+                for (const auto &other : profiles) {
+                    if (&other == &profile) {
+                        continue;
+                    }
+                    std::ranges::copy_if(other.includeRoutes, std::back_inserter(nestedIncludes),
+                                         [&](const net::IpPrefix &include) { return exclude.contains(include); });
+                }
+                for (const auto &split : splitAround(exclude, nestedIncludes)) {
+                    const bool known = std::ranges::find(merged.excludeRoutes, split) != merged.excludeRoutes.end();
+                    if (!known) {
+                        merged.excludeRoutes.push_back(split);
+                    }
                 }
             }
         }
