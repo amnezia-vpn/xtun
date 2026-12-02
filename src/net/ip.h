@@ -28,6 +28,7 @@ namespace libxtun::net
         [[nodiscard]] static std::optional<IpAddress> parse(std::string_view text);
         static IpAddress fromV4(const in_addr &addr) noexcept;
         static IpAddress fromV6(const in6_addr &addr) noexcept;
+        static IpAddress fromOctets(int family, std::span<const std::byte> octets) noexcept;
 
         int family() const noexcept
         {
@@ -71,6 +72,7 @@ namespace libxtun::net
             return m_bits == 0 && m_address.valid();
         }
         IpPrefix network() const noexcept;
+        std::array<IpPrefix, 2> bisect() const noexcept;
         std::string toString() const;
 
         friend bool operator==(const IpPrefix &, const IpPrefix &) = default;
@@ -184,9 +186,7 @@ namespace libxtun::net
         }
         IpAddress srcAddress() const noexcept
         {
-            in_addr addr;
-            std::memcpy(&addr, &m_bytes[12], 4);
-            return IpAddress::fromV4(addr);
+            return IpAddress::fromOctets(AF_INET, src());
         }
         std::span<B, 4> dst() const noexcept
         {
@@ -194,9 +194,7 @@ namespace libxtun::net
         }
         IpAddress dstAddress() const noexcept
         {
-            in_addr addr;
-            std::memcpy(&addr, &m_bytes[16], 4);
-            return IpAddress::fromV4(addr);
+            return IpAddress::fromOctets(AF_INET, dst());
         }
 
         IpRefT &setVersion(uint8_t val) noexcept
@@ -362,9 +360,7 @@ namespace libxtun::net
         }
         IpAddress srcAddress() const noexcept
         {
-            in6_addr addr;
-            std::memcpy(&addr, &m_bytes[8], 16);
-            return IpAddress::fromV6(addr);
+            return IpAddress::fromOctets(AF_INET6, src());
         }
         std::span<const std::byte, 16> dst() const noexcept
         {
@@ -372,9 +368,7 @@ namespace libxtun::net
         }
         IpAddress dstAddress() const noexcept
         {
-            in6_addr addr;
-            std::memcpy(&addr, &m_bytes[24], 16);
-            return IpAddress::fromV6(addr);
+            return IpAddress::fromOctets(AF_INET6, dst());
         }
 
         Ip6RefT &setVersion(uint8_t val) noexcept
