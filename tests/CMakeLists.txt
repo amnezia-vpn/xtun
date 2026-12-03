@@ -4,6 +4,7 @@ include(GoogleTest)
 set(XTUN_TEST_SOURCES
     test_cinterop.cpp
     test_contract.cpp
+    test_dispatcher.cpp
     test_dns.cpp
     test_killswitch.cpp
     test_net_dns.cpp
