@@ -245,6 +245,7 @@ namespace libxtun
 
     void Tunnel::teardownLocked()
     {
+        m_dispatcher.clear();
         // Remove the exclusions first. deactivate() blocks all apps until the VPN settings are removed,
         // so excluded apps cannot go through the VPN routes in between.
         libxtun_error splitError = LIBXTUN_OK;
