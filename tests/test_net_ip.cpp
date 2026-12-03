@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -94,7 +96,7 @@ TEST(NetIp, GlobalRoutabilityRejectsPrivateV6)
     EXPECT_FALSE(addr("::ffff:8.8.8.8").globallyRoutable());
 }
 
-TEST(NetIp, PrefixParsesAndContains)
+TEST(NetIp, PrefixAndAddressBasics)
 {
     const auto prefix = IpPrefix::parse("10.8.0.0/24");
     ASSERT_TRUE(prefix.has_value());
@@ -105,6 +107,28 @@ TEST(NetIp, PrefixParsesAndContains)
     EXPECT_TRUE(prefix->contains(addr("10.8.0.255")));
     EXPECT_FALSE(prefix->contains(addr("10.8.1.1")));
     EXPECT_FALSE(prefix->contains(addr("2001:db8::1"))) << "a v6 address matched a v4 prefix";
+
+    in_addr v4 {};
+    ASSERT_EQ(::inet_pton(AF_INET, "10.8.0.7", &v4), 1);
+    EXPECT_TRUE(prefix->contains(IpAddress::fromV4(v4)));
+
+    const std::array<std::byte, 16> octets { std::byte { 10 }, std::byte { 8 }, std::byte { 0 }, std::byte { 9 },
+                                             std::byte { 0xff }, std::byte { 0xff } };
+    EXPECT_EQ(IpAddress::fromOctets(AF_INET, octets), addr("10.8.0.9")) << "IPv4 took more than 4 octets";
+
+    const auto [lower, upper] = prefix->bisect();
+    EXPECT_EQ(lower.toString(), "10.8.0.0/25");
+    EXPECT_EQ(upper.toString(), "10.8.0.128/25");
+    EXPECT_TRUE(lower.contains(addr("10.8.0.1")));
+    EXPECT_TRUE(upper.contains(addr("10.8.0.255")));
+
+    const auto prefix6 = IpPrefix::parse("2001:db8::/32");
+    ASSERT_TRUE(prefix6.has_value());
+    in6_addr v6 {};
+    ASSERT_EQ(::inet_pton(AF_INET6, "2001:db8::7", &v6), 1);
+    EXPECT_TRUE(prefix6->contains(IpAddress::fromV6(v6)));
+    EXPECT_FALSE(prefix->contains(IpAddress::fromV6(v6)));
+    EXPECT_EQ(prefix6->bisect()[1].toString(), "2001:db8:8000::/33");
 }
 
 TEST(NetIp, PrefixHandlesNonByteBoundaries)
@@ -116,6 +140,10 @@ TEST(NetIp, PrefixHandlesNonByteBoundaries)
     EXPECT_TRUE(cgnat->contains(addr("100.127.255.255")));
     EXPECT_FALSE(cgnat->contains(addr("100.128.0.1")));
     EXPECT_FALSE(cgnat->contains(addr("100.63.255.255")));
+
+    const auto [lower, upper] = cgnat->bisect();
+    EXPECT_EQ(lower.toString(), "100.64.0.0/11");
+    EXPECT_EQ(upper.toString(), "100.96.0.0/11");
 }
 
 TEST(NetIp, BareAddressIsAHostPrefix)
