@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sync"
 
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/serial"
@@ -40,7 +39,6 @@ func (o *ownedOutbound) Process(ctx context.Context, link *transport.Link, diale
 	defer o.owner.endOutbound(p)
 
 	ctx = context.WithValue(ctx, socketOwnerKey{}, o.owner)
-	ctx = context.WithValue(ctx, socketScopeKey{}, &p.scope)
 
 	return o.inner.Process(ctx, link, dialer)
 }
@@ -83,16 +81,7 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 }
 
 type outboundProcess struct {
-	cancel   context.CancelFunc
-	scope    socketScope
-	stopOnce sync.Once
-}
-
-func (p *outboundProcess) stop() {
-	p.stopOnce.Do(func() {
-		p.cancel()
-		p.scope.Close()
-	})
+	cancel context.CancelFunc
 }
 
 func (i *Instance) beginOutbound(ctx context.Context) (context.Context, *outboundProcess, error) {
@@ -111,7 +100,6 @@ func (i *Instance) beginOutbound(ctx context.Context) (context.Context, *outboun
 
 	outboundProcess := &outboundProcess{
 		cancel: cancel,
-		scope:  socketScope{},
 	}
 
 	i.outboundProcesses[outboundProcess] = struct{}{}
@@ -122,7 +110,7 @@ func (i *Instance) beginOutbound(ctx context.Context) (context.Context, *outboun
 }
 
 func (i *Instance) endOutbound(p *outboundProcess) {
-	p.stop()
+	p.cancel()
 	i.flowMu.Lock()
 	delete(i.outboundProcesses, p)
 	i.flowMu.Unlock()

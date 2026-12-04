@@ -133,11 +133,6 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 		instance: i,
 	})
 
-	scope := &socketScope{}
-	defer scope.Close()
-
-	flowCtx = context.WithValue(flowCtx, socketScopeKey{}, scope)
-
 	outbound := new(session.Outbound)
 	flowCtx = session.ContextWithOutbounds(flowCtx, []*session.Outbound{outbound})
 
