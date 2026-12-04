@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"net"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
+	"weak"
 
 	"github.com/xtls/xray-core/app/proxyman"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
@@ -17,6 +19,7 @@ import (
 	"github.com/xtls/xray-core/features/policy"
 	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/infra/conf"
+	"github.com/xtls/xray-core/transport/internet"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -39,6 +42,28 @@ type Callbacks struct {
 	Socket  func(int)
 }
 
+const minSocketCleanupThreshold = 256
+
+type socketRefs[T any] struct {
+	refs      []weak.Pointer[T]
+	cleanupAt int // adaptive cleanup to prevent large traversions on a big load
+}
+
+func (r *socketRefs[T]) add(conn *T) {
+	if len(r.refs) >= max(minSocketCleanupThreshold, r.cleanupAt) {
+		r.refs = slices.DeleteFunc(
+			r.refs,
+			func(ref weak.Pointer[T]) bool {
+				return ref.Value() == nil
+			},
+		)
+
+		r.cleanupAt = max(minSocketCleanupThreshold, len(r.refs)*2)
+	}
+
+	r.refs = append(r.refs, weak.Make(conn))
+}
+
 type Instance struct {
 	stack     *stack.Stack
 	endpoint  *channel.Endpoint
@@ -52,6 +77,8 @@ type Instance struct {
 	socketCallbacksClosed bool
 	socketCalls           sync.WaitGroup
 	outboundProcesses     map[*outboundProcess]struct{}
+	tcpSockets            socketRefs[net.TCPConn]
+	udpSockets            socketRefs[net.UDPConn]
 
 	up       atomic.Bool
 	upNotify chan struct{}
@@ -220,6 +247,31 @@ func NewInstance(
 	return i, nil
 }
 
+func (i *Instance) trackSocket(conn net.Conn) bool {
+	i.flowMu.Lock()
+	defer i.flowMu.Unlock()
+
+	if i.stopping {
+		return false
+	}
+
+	switch c := conn.(type) {
+	case *net.TCPConn:
+		i.tcpSockets.add(c)
+	case *internet.PacketConnWrapper:
+		udp, ok := c.PacketConn.(*net.UDPConn)
+		if !ok {
+			return false
+		}
+
+		i.udpSockets.add(udp)
+	default:
+		return false
+	}
+
+	return true
+}
+
 // Stop requests shutdown without interrupting callbacks or waiting for workers.
 func (i *Instance) Stop() {
 	i.flowMu.Lock()
@@ -230,6 +282,13 @@ func (i *Instance) Stop() {
 	}
 
 	i.stopping = true
+
+	tcpSockets := i.tcpSockets.refs
+	udpSockets := i.udpSockets.refs
+
+	i.tcpSockets.refs = nil
+	i.udpSockets.refs = nil
+
 	processes := make([]*outboundProcess, 0, len(i.outboundProcesses))
 	for p := range i.outboundProcesses {
 		processes = append(processes, p)
@@ -245,7 +304,19 @@ func (i *Instance) Stop() {
 
 	i.cancel()
 	for _, p := range processes {
-		p.stop()
+		p.cancel()
+	}
+
+	for _, ref := range tcpSockets {
+		if conn := ref.Value(); conn != nil {
+			conn.Close()
+		}
+	}
+
+	for _, ref := range udpSockets {
+		if conn := ref.Value(); conn != nil {
+			conn.Close()
+		}
 	}
 }
 
