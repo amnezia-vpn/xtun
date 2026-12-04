@@ -183,7 +183,7 @@ func dialUDP(
 		return nil, err
 	}
 
-	return &internet.PacketConnWrapper{
+	return &xnet.PacketConnWrapper{
 		PacketConn: packetConn,
 		Dest:       destAddr,
 	}, nil
