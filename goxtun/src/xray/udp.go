@@ -14,6 +14,7 @@ import (
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/common/signal"
+	"github.com/xtls/xray-core/features/stats"
 	"github.com/xtls/xray-core/transport"
 )
 
@@ -38,6 +39,19 @@ func (c *udpActivityConn) Write(p []byte) (int, error) {
 	}
 
 	return n, err
+}
+
+type udpReader struct {
+	buf.TimeoutWrapperReader
+	conn *gonet.UDPConn
+}
+
+func (r *udpReader) Interrupt() {
+	r.conn.Close()
+}
+
+func (r *udpReader) SetUplinkCounter(counter stats.Counter) {
+	r.Counter = counter
 }
 
 type udpErrorReporter struct {
@@ -142,7 +156,12 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	}
 
 	link := &transport.Link{
-		Reader: buf.NewPacketReader(activityConn),
+		Reader: &udpReader{
+			TimeoutWrapperReader: buf.TimeoutWrapperReader{
+				Reader: buf.NewPacketReader(activityConn),
+			},
+			conn: conn,
+		},
 		Writer: buf.NewWriter(NewDownlinkWriter(activityConn, outbound, &i.downlinkBytes, !i.hasHealthOutbound)),
 	}
 
