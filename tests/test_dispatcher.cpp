@@ -5,6 +5,7 @@
 #include "net/packet_builder.h"
 #include "proxy.h"
 #include "util/guaranteed.h"
+#include "util/ip.h"
 
 #include <algorithm>
 #include <array>
@@ -19,23 +20,8 @@ using namespace libxtun;
 
 namespace
 {
-    std::vector<net::IpPrefix> prefixes(const std::vector<std::string> &cidrs)
-    {
-        std::vector<net::IpPrefix> out;
-        for (const std::string &cidr : cidrs) {
-            out.push_back(*net::IpPrefix::parse(cidr));
-        }
-        return out;
-    }
-
-    std::vector<net::IpAddress> addresses(const std::vector<std::string> &strings)
-    {
-        std::vector<net::IpAddress> out;
-        for (const std::string &text : strings) {
-            out.push_back(*net::IpAddress::parse(text));
-        }
-        return out;
-    }
+    using test::addresses;
+    using test::prefixes;
 
     template<typename T> std::vector<std::string> strings(const std::vector<T> &values)
     {

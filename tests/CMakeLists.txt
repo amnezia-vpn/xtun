@@ -51,9 +51,9 @@ if(WIN32)
     endif()
 endif()
 
-gtest_discover_tests(xtun_tests TEST_FILTER "Killswitch*:Dns*:Routing*" PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
+gtest_discover_tests(xtun_tests TEST_FILTER "Killswitch*:Dns*:Routing*:TunnelRollbackOpts*" PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE)
 # These tests own the driver while they run, so they must not run in parallel with other tests.
 gtest_discover_tests(xtun_tests TEST_FILTER "SplitTunnelDriver*:SplitTraffic*"
                      PROPERTIES TIMEOUT 30 RUN_SERIAL TRUE FIXTURES_REQUIRED SplitDriver)
-gtest_discover_tests(xtun_tests TEST_FILTER "-Killswitch*:Dns*:Routing*:SplitTunnelDriver*:SplitTraffic*"
+gtest_discover_tests(xtun_tests TEST_FILTER "-Killswitch*:Dns*:Routing*:TunnelRollbackOpts*:SplitTunnelDriver*:SplitTraffic*"
                      PROPERTIES TIMEOUT 30)
