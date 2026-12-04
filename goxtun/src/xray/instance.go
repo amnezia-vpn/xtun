@@ -101,6 +101,8 @@ type Instance struct {
 
 	downlinkBytes     atomic.Uint64
 	hasHealthOutbound bool
+
+	profile *flowTracker
 }
 
 func NewInstance(
@@ -225,6 +227,8 @@ func NewInstance(
 		cancel()
 		return nil, err
 	}
+
+	i.startMemoryProfile()
 
 	if err := i.initTCP(i.xrayctx); err != nil {
 		return nil, err
