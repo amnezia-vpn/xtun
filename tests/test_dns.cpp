@@ -123,7 +123,7 @@ TEST_F(DnsTunnel, NoResolversLeavesHostUntouched)
     expectResolvers(*tun.value(), Resolvers {});
 }
 
-TEST_F(DnsTunnel, SwitchReplacesResolvers)
+TEST_F(DnsTunnel, DetachAppliesRemainingResolvers)
 {
     const auto first = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS, OFF_ROUTE_DNS });
     const auto second = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS });
@@ -134,26 +134,14 @@ TEST_F(DnsTunnel, SwitchReplacesResolvers)
     ASSERT_TRUE(secondProxy) << secondProxy.error();
     const auto tun = Tunnel::fromOpts(opts.get());
     ASSERT_TRUE(tun) << tun.error();
-
     ASSERT_EQ(tun.value()->attachProxy(firstProxy.value().get()), LIBXTUN_OK);
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS, OFF_ROUTE_DNS }));
-
     ASSERT_EQ(tun.value()->attachProxy(secondProxy.value().get()), LIBXTUN_OK);
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS }));
-}
-
-TEST_F(DnsTunnel, DetachClearsResolvers)
-{
-    const auto setup = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS, OFF_ROUTE_DNS });
-    TunOpts opts;
-    const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
-    ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.get());
-    ASSERT_TRUE(tun) << tun.error();
-    ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
     expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS, OFF_ROUTE_DNS }));
 
-    tun.value()->detachProxy(proxy.value().get());
+    tun.value()->detachProxy(firstProxy.value().get());
+    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS }));
+
+    tun.value()->detachProxy(secondProxy.value().get());
     expectResolvers(*tun.value(), Resolvers {});
 }
 
