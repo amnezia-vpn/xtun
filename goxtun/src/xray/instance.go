@@ -14,12 +14,13 @@ import (
 
 	"github.com/xtls/xray-core/app/proxyman"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
+	_ "github.com/xtls/xray-core/app/proxyman/outbound"
+	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/features/policy"
 	"github.com/xtls/xray-core/features/routing"
 	"github.com/xtls/xray-core/infra/conf"
-	"github.com/xtls/xray-core/transport/internet"
 	"gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/link/channel"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -258,7 +259,7 @@ func (i *Instance) trackSocket(conn net.Conn) bool {
 	switch c := conn.(type) {
 	case *net.TCPConn:
 		i.tcpSockets.add(c)
-	case *internet.PacketConnWrapper:
+	case *xnet.PacketConnWrapper:
 		udp, ok := c.PacketConn.(*net.UDPConn)
 		if !ok {
 			return false
