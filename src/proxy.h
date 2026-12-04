@@ -26,6 +26,8 @@ namespace libxtun
         std::vector<net::IpPrefix> excludeRoutes;
         std::vector<net::IpAddress> dnsServers;
         int mtu = 0;
+
+        bool operator==(const ProxyProfile &) const = default;
     };
 
     struct ClientCallbacks

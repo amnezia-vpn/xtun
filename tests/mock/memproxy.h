@@ -58,7 +58,7 @@ namespace libxtun::test
         int waitForArrival(std::span<std::byte> buf, std::chrono::milliseconds timeout)
         {
             std::unique_lock lock(m_rcvMutex);
-            m_rcvCv.wait_for(lock, timeout, [this]() { return m_rcvBuf.empty() || m_stopped; });
+            m_rcvCv.wait_for(lock, timeout, [this]() { return !m_rcvBuf.empty() || m_stopped; });
 
             size_t n = std::min(buf.size(), m_rcvBuf.size());
             std::memcpy(buf.data(), m_rcvBuf.data(), n);
@@ -87,7 +87,7 @@ namespace libxtun::test
             std::scoped_lock lock(m_threadMutex);
 
             m_stopped = true;
-            m_io.halt();
+            m_io.wake();
             m_rcvCv.notify_all();
             m_sendCv.notify_all();
 

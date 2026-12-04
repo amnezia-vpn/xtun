@@ -1,8 +1,11 @@
 #include "ip.h"
 
 #include <algorithm>
+#include <array>
 #include <charconv>
+#include <cstddef>
 #include <cstring>
+#include <span>
 #include <sstream>
 
 namespace libxtun::net
@@ -122,20 +125,22 @@ namespace libxtun::net
         return std::nullopt;
     }
 
-    IpAddress IpAddress::fromV4(const in_addr &addr) noexcept
+    IpAddress IpAddress::fromOctets(int family, std::span<const std::byte> octets) noexcept
     {
         IpAddress out;
-        out.m_family = AF_INET;
-        std::memcpy(out.m_octets.data(), &addr, V4_OCTETS);
+        out.m_family = family;
+        std::copy_n(octets.begin(), octetsFor(family), out.m_octets.begin());
         return out;
+    }
+
+    IpAddress IpAddress::fromV4(const in_addr &addr) noexcept
+    {
+        return fromOctets(AF_INET, std::as_bytes(std::span(&addr, 1)));
     }
 
     IpAddress IpAddress::fromV6(const in6_addr &addr) noexcept
     {
-        IpAddress out;
-        out.m_family = AF_INET6;
-        std::memcpy(out.m_octets.data(), &addr, V6_OCTETS);
-        return out;
+        return fromOctets(AF_INET6, std::as_bytes(std::span(&addr, 1)));
     }
 
     std::span<const std::byte> IpAddress::octets() const noexcept
@@ -222,14 +227,17 @@ namespace libxtun::net
             masked[whole] = static_cast<std::byte>(octetAt(source, whole) & mask);
         }
 
-        if (m_address.family() == AF_INET) {
-            in_addr v4 {};
-            std::memcpy(&v4, masked.data(), V4_OCTETS);
-            return IpPrefix(IpAddress::fromV4(v4), m_bits);
-        }
-        in6_addr v6 {};
-        std::memcpy(&v6, masked.data(), V6_OCTETS);
-        return IpPrefix(IpAddress::fromV6(v6), m_bits);
+        return IpPrefix(IpAddress::fromOctets(m_address.family(), masked), m_bits);
+    }
+
+    std::array<IpPrefix, 2> IpPrefix::bisect() const noexcept
+    {
+        const IpPrefix lower = IpPrefix(m_address, m_bits + 1).network();
+        std::array<std::byte, V6_OCTETS> octets {};
+        std::ranges::copy(lower.address().octets(), octets.begin());
+        octets[m_bits / 8] |= static_cast<std::byte>(0x80u >> (m_bits % 8));
+        const IpPrefix upper(IpAddress::fromOctets(m_address.family(), octets), m_bits + 1);
+        return { lower, upper };
     }
 
     std::string IpPrefix::toString() const
