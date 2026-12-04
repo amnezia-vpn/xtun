@@ -87,7 +87,7 @@ namespace libxtun::test
             std::scoped_lock lock(m_threadMutex);
 
             m_stopped = true;
-            m_io.halt();
+            m_io.wake();
             m_rcvCv.notify_all();
             m_sendCv.notify_all();
 

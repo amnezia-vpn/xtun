@@ -217,10 +217,6 @@ namespace libxtun
             }
         }
 
-        if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
-            return failed(LIBXTUN_ERR_SYSTEM);
-        }
-
         if (m_router != nullptr) {
             if (auto rc = m_router->setProxyRoutes(profile.includeRoutes, profile.excludeRoutes); rc != LIBXTUN_OK) {
                 return failed(LIBXTUN_ERR_SYSTEM);
@@ -238,6 +234,10 @@ namespace libxtun
             if (const auto error = m_splitTunnel->activate(m_device->ifIndex()); error != LIBXTUN_OK) {
                 return failed(error);
             }
+        }
+
+        if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
+            return failed(LIBXTUN_ERR_SYSTEM);
         }
 
         return LIBXTUN_OK;
