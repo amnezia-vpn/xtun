@@ -489,6 +489,7 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
         goto free_priv;
     }
 
+    memset(&factory, 0, sizeof(factory));
     factory.size = sizeof(struct libxtun_tunfactory);
     factory.factory_func = tunfactory;
     factory.factory_priv = jtunnel->priv;
