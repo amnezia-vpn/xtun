@@ -129,6 +129,16 @@ namespace libxtun::dispatch
         }
     }
 
+    void Dispatcher::reconnect()
+    {
+        std::unique_lock lock(m_mutex);
+
+        for (const auto &proxy : m_iomap | std::views::keys) {
+            proxy->event(ProxyEvent::Down);
+            proxy->event(ProxyEvent::Up);
+        }
+    }
+
     ProxyProfile Dispatcher::profile() const
     {
         std::unique_lock lock(m_mutex);
