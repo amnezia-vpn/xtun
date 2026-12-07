@@ -216,5 +216,16 @@ TEST_F(DispatcherTraffic, DetachedProxyGetsNothing)
     m_dispatcher.detach(&b);
 
     const auto sent = send("10.1.1.1");
-    EXPECT_EQ(received(a, ARRIVAL), sent) << "10.1.1.1 did not reach A after 8.8.8.8 was dropped";
+    EXPECT_EQ(received(a, ARRIVAL), sent) << "10.1.1.1 did not reach A after B was detached";
+}
+
+TEST_F(DispatcherTraffic, StalledProxyDoesNotBlockOthers)
+{
+    test::MemProxy &a = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
+    test::MemProxy &b = attach({ .routes = prefixes({ "192.168.0.0/16" }) });
+    a.event(ProxyEvent::Down);
+
+    send("10.1.1.1");
+    const auto sent = send("192.168.1.1");
+    EXPECT_EQ(received(b, ARRIVAL), sent) << "192.168.1.1 did not reach B while A was not reading";
 }
