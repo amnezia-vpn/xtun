@@ -55,6 +55,12 @@ enum libxtun_status {
     LIBXTUN_STATUS_NO_NETWORK = 3,
 };
 
+enum libxtun_log_level {
+    LIBXTUN_LOG_ERROR = 1,
+    LIBXTUN_LOG_WARNING = 2,
+    LIBXTUN_LOG_INFO = 3,
+};
+
 struct libxtun_proxy
 {
     void *handle;
@@ -110,6 +116,8 @@ struct libxtun_tunnel_opts
      * Changing the list requires creating a new tunnel. */
     const char *const *excluded_apps;
     const char *split_service_name;
+    void (*loghandler)(int level, const char *message, void *priv);
+    void *loghandler_priv;
 };
 #pragma pack(pop)
 
@@ -124,6 +132,8 @@ struct libxtun_tunfactory
     void *factory_priv;
     const char *const *if_addrs;
     const char *const *dns;
+    void (*loghandler)(int level, const char *message, void *priv);
+    void *loghandler_priv;
 };
 #pragma pack(pop)
 

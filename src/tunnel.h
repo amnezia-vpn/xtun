@@ -10,6 +10,7 @@
 #include "router.h"
 #include "tun_device.h"
 #include "tunnel_io.h"
+#include "tunnel_log.h"
 #include "util/result.h"
 #include "xtun.h"
 
@@ -32,7 +33,8 @@ namespace libxtun
         static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts);
         static ResultXtun<std::unique_ptr<Tunnel>> fromTunfactory(TunfactoryFunc tunfactory,
                                                                   std::vector<net::IpPrefix> ifaddrs,
-                                                                  std::vector<net::IpAddress> defaultDns);
+                                                                  std::vector<net::IpAddress> defaultDns,
+                                                                  TunnelLog log = {});
 
         ~Tunnel();
 
@@ -60,12 +62,13 @@ namespace libxtun
         void onUplinkChanged() override;
 
     private:
-        Tunnel();
+        explicit Tunnel(TunnelLog log);
 
         void emit(ProxyEvent ev);
         int applyLocked(const ProxyProfile &profile);
         void teardownLocked();
 
+        const TunnelLog m_log;
         std::unique_ptr<TunDevice> m_device;
         std::unique_ptr<Router> m_router;
         std::unique_ptr<Dns> m_dns;
