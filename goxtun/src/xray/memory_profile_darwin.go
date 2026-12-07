@@ -165,8 +165,8 @@ func (p *memoryProfile) row(i *Instance, event string) uint64 {
 const (
 	chunkBytes    = 720
 	maxChunks     = 320
-	triggerBytes  = 36 << 20
-	skipBytes     = 40 << 20
+	triggerBytes  = 26 << 20
+	skipBytes     = 48 << 20
 	recoveryDelay = 12 * time.Minute
 )
 
