@@ -5,6 +5,7 @@
 #include "proxy.h"
 #include "tunnel_io.h"
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -234,19 +235,21 @@ namespace libxtun::dispatch
 
         while (!m_stop) {
             const int mtu = m_io.mtu();
-            buf.resize(mtu > 0 ? mtu : 1500);
+            const std::size_t bufSize = mtu > 0 ? mtu : 1500;
             while (!m_stop) {
-                int n = m_io.read(buf);
+                if (buf.size() < bufSize) {
+                    buf.resize(bufSize);
+                }
+                int n = m_io.read(std::span(buf).first(bufSize));
                 if (n < 0) {
                     return;
                 }
                 if (n == READ_WAKE) {
                     break;
                 }
-                auto pkt = std::span(buf).first(n);
                 std::unique_lock table(m_tableMutex);
-                if (const auto io = pickIo(pkt)) {
-                    io->inject(pkt);
+                if (const auto io = pickIo(std::span(buf).first(n))) {
+                    io->inject(buf, n);
                 }
             }
         }

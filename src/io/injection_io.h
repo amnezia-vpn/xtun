@@ -3,7 +3,10 @@
 
 #include "tunnel_io.h"
 #include <condition_variable>
+#include <cstddef>
 #include <mutex>
+#include <span>
+#include <vector>
 
 namespace libxtun
 {
@@ -13,7 +16,7 @@ namespace libxtun
         InjectionIo(TunnelIo &io);
         ~InjectionIo();
 
-        void inject(std::span<const std::byte> pkt);
+        void inject(std::vector<std::byte> &buffer, std::size_t size);
 
         int read(std::span<std::byte> buf) override;
         int write(std::span<const std::byte> packet) override;
@@ -24,10 +27,20 @@ namespace libxtun
         std::vector<net::IpPrefix> addresses() override;
 
     private:
+        static constexpr std::size_t RING_SIZE = 100;
+
+        struct RingSlot
+        {
+            std::vector<std::byte> bytes;
+            std::size_t size = 0;
+        };
+
         TunnelIo &m_io;
         std::mutex m_mutex;
         std::condition_variable m_cond;
-        std::span<const std::byte> *m_pending = nullptr;
+        std::vector<RingSlot> m_ring = std::vector<RingSlot>(RING_SIZE);
+        std::size_t m_head = 0;
+        std::size_t m_count = 0;
         bool m_awake = false;
         bool m_halted = false;
     };

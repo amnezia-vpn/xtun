@@ -2,7 +2,9 @@
 #include "net/ip.h"
 #include "tunnel_io.h"
 #include <algorithm>
+#include <cstddef>
 #include <mutex>
+#include <vector>
 
 namespace libxtun
 {
@@ -14,23 +16,27 @@ namespace libxtun
     {
     }
 
-    void InjectionIo::inject(std::span<const std::byte> pkt)
+    void InjectionIo::inject(std::vector<std::byte> &buffer, std::size_t size)
     {
-        std::unique_lock lock(m_mutex);
-        m_pending = &pkt;
-        m_cond.notify_all();
-        m_cond.wait(lock, [&]() { return !m_pending || m_halted; });
-        m_pending = nullptr;
+        {
+            std::lock_guard lock(m_mutex);
+            if (m_halted || m_count == RING_SIZE) {
+                return;
+            }
+            RingSlot &slot = m_ring[(m_head + m_count) % RING_SIZE];
+            slot.bytes.swap(buffer);
+            slot.size = size;
+            ++m_count;
+        }
+        m_cond.notify_one();
     }
 
     int InjectionIo::read(std::span<std::byte> buf)
     {
         std::unique_lock lock(m_mutex);
 
-        bool fits = false;
-        std::size_t n;
-        do {
-            m_cond.wait(lock, [&]() { return m_pending || m_awake || m_halted; });
+        for (;;) {
+            m_cond.wait(lock, [&]() { return m_count > 0 || m_awake || m_halted; });
             if (m_awake) {
                 m_awake = false;
                 return READ_WAKE;
@@ -38,15 +44,18 @@ namespace libxtun
             if (m_halted) {
                 return IO_FATAL;
             }
-            n = m_pending->size();
-            fits = n <= buf.size();
+            const RingSlot &slot = m_ring[m_head];
+            const std::size_t n = slot.size;
+            const bool fits = n <= buf.size();
             if (fits) {
-                std::ranges::copy(*m_pending, buf.data());
+                std::copy_n(slot.bytes.begin(), n, buf.begin());
             }
-            m_pending = nullptr;
-            m_cond.notify_all();
-        } while (!fits);
-        return static_cast<int>(n);
+            m_head = (m_head + 1) % RING_SIZE;
+            --m_count;
+            if (fits) {
+                return static_cast<int>(n);
+            }
+        }
     }
 
     int InjectionIo::write(std::span<const std::byte> packet)
