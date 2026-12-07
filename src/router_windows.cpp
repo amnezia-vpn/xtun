@@ -43,6 +43,7 @@ namespace libxtun
         if (rc == NO_ERROR || rc == ERROR_OBJECT_ALREADY_EXISTS) {
             return LIBXTUN_OK;
         }
+        m_log.error("interface: cannot add address " + prefix.toString() + " to the TUN interface: " + osError(rc));
         return LIBXTUN_ERR_SYSTEM;
     }
 
@@ -59,6 +60,7 @@ namespace libxtun
         if (rc == NO_ERROR || rc == ERROR_NOT_FOUND) {
             return LIBXTUN_OK;
         }
+        m_log.warning("interface: cannot remove address " + prefix.toString() + " from the TUN interface: " + osError(rc));
         return LIBXTUN_ERR_SYSTEM;
     }
 
@@ -68,8 +70,10 @@ namespace libxtun
         std::memset(&row, 0, sizeof(row));
         row.Family = static_cast<ADDRESS_FAMILY>(family);
         row.InterfaceIndex = static_cast<NET_IFINDEX>(m_ifindex);
+        const std::string familyName = family == AF_INET ? "IPv4" : "IPv6";
         DWORD rc = GetIpInterfaceEntry(&row);
         if (rc != NO_ERROR) {
+            m_log.error("interface: cannot read " + familyName + " settings of the TUN interface: " + osError(rc));
             return LIBXTUN_ERR_SYSTEM;
         }
 
@@ -87,6 +91,7 @@ namespace libxtun
 
         rc = SetIpInterfaceEntry(&row);
         if (rc != NO_ERROR) {
+            m_log.error("interface: cannot set " + familyName + " MTU and metric on the TUN interface: " + osError(rc));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -123,6 +128,13 @@ namespace libxtun
                 return LIBXTUN_OK;
             }
         }
+        const std::string target = uplink != nullptr ? "via gateway " + uplink->gateway.toString() + " outside the VPN"
+                                                     : "through the TUN interface";
+        if (add) {
+            m_log.error("route: cannot add route to " + prefix.toString() + " " + target + ": " + osError(rc));
+        } else {
+            m_log.warning("route: cannot remove route to " + prefix.toString() + " " + target + ": " + osError(rc));
+        }
         return LIBXTUN_ERR_SYSTEM;
     }
 
@@ -152,9 +164,15 @@ namespace libxtun
         m_ifindex = static_cast<unsigned long>(ifindex);
         if (const auto uplink = net::defaultUplink(AF_INET, m_ifindex)) {
             m_uplinkV4 = uplink.value();
+        } else {
+            m_log.warning("uplink: cannot find the IPv4 internet interface, excluded routes will not be added: "
+                          + std::string(libxtun_strerror(uplink.error())));
         }
         if (const auto uplink = net::defaultUplink(AF_INET6, m_ifindex)) {
             m_uplinkV6 = uplink.value();
+        } else {
+            m_log.warning("uplink: cannot find the IPv6 internet interface, excluded routes will not be added: "
+                          + std::string(libxtun_strerror(uplink.error())));
         }
 
         for (const auto &addr : addresses) {
@@ -274,11 +292,19 @@ namespace libxtun
 
         if (m_uplinkV4.ifIndex != 0) {
             const DWORD val = ::htonl(m_uplinkV4.ifIndex); // IP_UNICAST_IF expects index in network byte order
-            ::setsockopt(s, IPPROTO_IP, IP_UNICAST_IF, reinterpret_cast<const char *>(&val), sizeof(val));
+            if (::setsockopt(s, IPPROTO_IP, IP_UNICAST_IF, reinterpret_cast<const char *>(&val), sizeof(val)) != 0) {
+                const int error = ::WSAGetLastError();
+                m_log.warning("socket: cannot bind a proxy socket to the IPv4 internet interface (ifindex "
+                              + std::to_string(m_uplinkV4.ifIndex) + "): " + osError(error));
+            }
         }
         if (m_uplinkV6.ifIndex != 0) {
             const DWORD val = m_uplinkV6.ifIndex;
-            ::setsockopt(s, IPPROTO_IPV6, IPV6_UNICAST_IF, reinterpret_cast<const char *>(&val), sizeof(val));
+            if (::setsockopt(s, IPPROTO_IPV6, IPV6_UNICAST_IF, reinterpret_cast<const char *>(&val), sizeof(val)) != 0) {
+                const int error = ::WSAGetLastError();
+                m_log.warning("socket: cannot bind a proxy socket to the IPv6 internet interface (ifindex "
+                              + std::to_string(m_uplinkV6.ifIndex) + "): " + osError(error));
+            }
         }
     }
 }

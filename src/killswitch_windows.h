@@ -27,8 +27,8 @@ namespace libxtun
     {
     public:
         explicit WindowsKillswitch(libxtun_killswitch_mode mode, std::vector<net::IpAddress> dnsExceptions,
-                                   bool splitTunnel = false) noexcept
-            : Killswitch(mode, std::move(dnsExceptions)), m_splitTunnel(splitTunnel)
+                                   bool splitTunnel = false, const TunnelLog &log = {}) noexcept
+            : Killswitch(mode, std::move(dnsExceptions)), m_splitTunnel(splitTunnel), m_log(log)
         {
         }
         ~WindowsKillswitch() override = default;
@@ -59,6 +59,7 @@ namespace libxtun
         std::unique_ptr<wfp::WfpEngine> m_wfp;
         bool m_splitTunnel = false;
         std::uint64_t m_luid = 0;
+        const TunnelLog m_log;
     };
 }
 #endif
