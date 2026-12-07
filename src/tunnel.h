@@ -29,13 +29,6 @@ namespace libxtun
         using TunfactoryFunc = std::function<int(const std::vector<net::IpAddress> &, const std::vector<net::IpPrefix> &,
                                                  const std::vector<net::IpPrefix> &, int)>;
 
-        enum class Event {
-            Up,
-            Down,
-            MtuUpdate,
-            UplinkUpdate
-        };
-
         static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts);
         static ResultXtun<std::unique_ptr<Tunnel>> fromTunfactory(TunfactoryFunc tunfactory,
                                                                   std::vector<net::IpPrefix> ifaddrs,
@@ -69,7 +62,7 @@ namespace libxtun
     private:
         Tunnel();
 
-        void emit(Event ev);
+        void emit(ProxyEvent ev);
         int applyLocked(const ProxyProfile &profile);
         void teardownLocked();
 

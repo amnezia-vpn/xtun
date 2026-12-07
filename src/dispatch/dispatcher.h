@@ -28,6 +28,7 @@ namespace libxtun::dispatch
         bool empty() const;
 
         void event(ProxyEvent ev);
+        void reconnect();
         ProxyProfile profile() const;
 
     private:

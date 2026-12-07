@@ -90,7 +90,7 @@ namespace libxtun
         }
 
         dev->startMonitor(*tun);
-        tun->emit(dev->up() ? Event::Up : Event::Down);
+        tun->emit(dev->up() ? ProxyEvent::Up : ProxyEvent::Down);
 
         if (auto rc = router->configureInterface(dev->name(), dev->ifIndex(), tun->m_addrs); rc != LIBXTUN_OK) {
             return fail(rc);
@@ -268,20 +268,10 @@ namespace libxtun
         }
     }
 
-    void Tunnel::emit(Event ev)
+    void Tunnel::emit(ProxyEvent ev)
     {
         std::unique_lock lock(m_mutex);
-
-        // FIXME(cd-amn): why do we have 2 different-same type?
-        switch (ev) {
-        case Event::Up: m_dispatcher.event(ProxyEvent::Up); break;
-        case Event::Down: m_dispatcher.event(ProxyEvent::Down); break;
-        case Event::MtuUpdate: m_dispatcher.event(ProxyEvent::MtuUpdate); break;
-        case Event::UplinkUpdate:
-            m_dispatcher.event(ProxyEvent::Down);
-            m_dispatcher.event(ProxyEvent::Up);
-            break;
-        }
+        m_dispatcher.event(ev);
     }
 
     int Tunnel::read(std::span<std::byte> buf)
@@ -323,12 +313,12 @@ namespace libxtun
 
     void Tunnel::onLinkStateChanged(bool up)
     {
-        emit(up ? Event::Up : Event::Down);
+        emit(up ? ProxyEvent::Up : ProxyEvent::Down);
     }
 
     void Tunnel::onMtuChanged(int)
     {
-        emit(Event::MtuUpdate);
+        emit(ProxyEvent::MtuUpdate);
     }
 
     void Tunnel::onRouteChanged()
@@ -348,7 +338,8 @@ namespace libxtun
         if (m_splitTunnel) {
             m_splitTunnel->updateAddresses();
         }
-        emit(Event::UplinkUpdate);
+        std::unique_lock lock(m_mutex);
+        m_dispatcher.reconnect();
     }
 
     void Tunnel::networkChanged()
