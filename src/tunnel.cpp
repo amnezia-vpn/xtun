@@ -6,6 +6,7 @@
 #include "proxy.h"
 #include "router.h"
 #include "tun_device.h"
+#include "tunnel_log.h"
 #include "util/cinterop.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -14,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -22,9 +24,40 @@ namespace libxtun
     namespace
     {
         constexpr int MIN_IPV6_MTU = 1280;
+
+        std::string failure(const std::string &step, int error)
+        {
+            return step + " failed: " + libxtun_strerror(error);
+        }
+
+        // Same as cinterop::parseListT, but logs the item that cannot be parsed
+        template<typename T>
+        ResultXtun<std::vector<T>> parseList(const TunnelLog &log, const char *field, const char *const *list)
+        {
+            std::vector<T> out;
+            for (std::size_t i = 0; list != nullptr && list[i] != nullptr; ++i) {
+                auto item = T::parse(list[i]);
+                if (!item) {
+                    log.error(std::string(field) + "[" + std::to_string(i) + "] \"" + list[i] + "\" is invalid");
+                    return fail(LIBXTUN_ERR_INVALID_ARGS);
+                }
+                out.push_back(std::move(*item));
+            }
+            return out;
+        }
+
+        const char *killswitchModeName(libxtun_killswitch_mode mode)
+        {
+            switch (mode) {
+            case LIBXTUN_KILLSWITCH_MODE_DISABLED: return "disabled";
+            case LIBXTUN_KILLSWITCH_MODE_SOFT: return "soft";
+            case LIBXTUN_KILLSWITCH_MODE_HARD: return "hard";
+            }
+            return "unknown";
+        }
     }
 
-    Tunnel::Tunnel() : m_dispatcher(*this)
+    Tunnel::Tunnel(TunnelLog log) : m_log(log), m_dispatcher(*this)
     {
     }
 
@@ -49,24 +82,27 @@ namespace libxtun
 
     ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(const libxtun_tunnel_opts &opts)
     {
-        auto dnsDefaults = cinterop::parseListT<net::IpAddress>(opts.dns);
+        const TunnelLog log(opts.loghandler, opts.loghandler_priv);
+
+        auto dnsDefaults = parseList<net::IpAddress>(log, "dns", opts.dns);
         if (!dnsDefaults) {
             return fail(dnsDefaults.error());
         }
-        auto dnsExceptions = cinterop::parseListT<net::IpAddress>(opts.dns_exceptions);
+        auto dnsExceptions = parseList<net::IpAddress>(log, "dns_exceptions", opts.dns_exceptions);
         if (!dnsExceptions) {
             return fail(dnsExceptions.error());
         }
-        auto ifAddrs = cinterop::parseListT<net::IpPrefix>(opts.if_addrs);
+        auto ifAddrs = parseList<net::IpPrefix>(log, "if_addrs", opts.if_addrs);
         if (!ifAddrs) {
             return fail(ifAddrs.error());
         }
         auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name);
         if (!appSplitTunnel) {
+            log.error(failure("create: app split", appSplitTunnel.error()));
             return fail(appSplitTunnel.error());
         }
 
-        auto tun = std::unique_ptr<Tunnel>(new Tunnel());
+        auto tun = std::unique_ptr<Tunnel>(new Tunnel(log));
         tun->m_dnsDefaults = std::move(dnsDefaults).value();
         tun->m_addrs = std::move(ifAddrs).value();
         tun->m_device = createTunDevice();
@@ -81,6 +117,7 @@ namespace libxtun
         auto &killswitch = tun->m_killswitch;
 
         if (auto rc = dev->open(); rc != LIBXTUN_OK) {
+            log.error(failure("create: open TUN", rc));
             return fail(rc);
         }
         if (opts.mtu > 0) {
@@ -93,34 +130,41 @@ namespace libxtun
         tun->emit(dev->up() ? ProxyEvent::Up : ProxyEvent::Down);
 
         if (auto rc = router->configureInterface(dev->name(), dev->ifIndex(), tun->m_addrs); rc != LIBXTUN_OK) {
+            log.error(failure("create: configure interface", rc));
             return fail(rc);
         }
 
         if (auto rc = killswitch->update(dev->ifIndex(), dev->name())) {
+            log.error(failure("create: killswitch", rc));
             return fail(rc);
         }
 
         tun->m_dns = Dns::create(dev->ifIndex(), dev->name());
 
+        log.info("tunnel created: " + dev->name() + ", ifindex " + std::to_string(dev->ifIndex()) + ", MTU "
+                 + std::to_string(tun->m_defaultMtu) + ", killswitch " + killswitchModeName(opts.killswitch_mode));
         return tun;
     }
 
     ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromTunfactory(Tunnel::TunfactoryFunc tunfactory,
                                                                std::vector<net::IpPrefix> ifaddrs,
-                                                               std::vector<net::IpAddress> defaultDns)
+                                                               std::vector<net::IpAddress> defaultDns, TunnelLog log)
     {
 #ifdef WIN32
+        log.error("TUN factory is not supported on Windows");
         return fail(LIBXTUN_ERR_UNSUPPORTED);
 #endif
 
         if (!tunfactory || ifaddrs.empty()) {
+            log.error("TUN factory needs factory_func and if_addrs");
             return fail(LIBXTUN_ERR_INVALID_ARGS);
         }
 
-        auto tun = std::unique_ptr<Tunnel>(new Tunnel());
+        auto tun = std::unique_ptr<Tunnel>(new Tunnel(log));
         tun->m_tunfactory = tunfactory;
         tun->m_addrs = std::move(ifaddrs);
         tun->m_dnsDefaults = std::move(defaultDns);
+        log.info("tunnel created with TUN factory");
         return tun;
     }
 
@@ -327,11 +371,13 @@ namespace libxtun
 
     void Tunnel::onLinkStateChanged(bool up)
     {
+        m_log.info(up ? "link up" : "link down");
         emit(up ? ProxyEvent::Up : ProxyEvent::Down);
     }
 
-    void Tunnel::onMtuChanged(int)
+    void Tunnel::onMtuChanged(int mtu)
     {
+        m_log.info("MTU changed to " + std::to_string(mtu));
         emit(ProxyEvent::MtuUpdate);
     }
 
@@ -344,6 +390,7 @@ namespace libxtun
 
     void Tunnel::onUplinkChanged()
     {
+        m_log.info("uplink changed");
         // The driver needs the TUN addresses and the addresses of the physical Internet interface.
         // The second ones change, for example, after switching from Wi-Fi to Ethernet.
         // Update them before the proxy reconnects: while they change, all traffic is blocked for a moment,
@@ -377,6 +424,8 @@ int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_o
     const libxtun_tunnel_opts &tunOpts = copied.value();
 
     if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
+        const libxtun::TunnelLog log(tunOpts.loghandler, tunOpts.loghandler_priv);
+        log.error("killswitch_mode " + std::to_string(static_cast<int>(tunOpts.killswitch_mode)) + " is invalid");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 
@@ -402,17 +451,19 @@ int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, libxtun_tunfa
         return copied.error();
     }
     const libxtun_tunfactory &factory = copied.value();
+    const TunnelLog log(factory.loghandler, factory.loghandler_priv);
     if (!factory.factory_func) {
+        log.error("factory_func is NULL");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 
     tun->handle = nullptr;
 
-    auto ifaddrs = cinterop::parseListT<net::IpPrefix>(factory.if_addrs);
+    auto ifaddrs = parseList<net::IpPrefix>(log, "if_addrs", factory.if_addrs);
     if (!ifaddrs) {
         return ifaddrs.error();
     }
-    auto dns = cinterop::parseListT<net::IpAddress>(factory.dns);
+    auto dns = parseList<net::IpAddress>(log, "dns", factory.dns);
     if (!dns) {
         return dns.error();
     }
@@ -426,7 +477,7 @@ int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, libxtun_tunfa
                 const auto cExcludeRoutes = cinterop::toStrList(excludeRoutes);
                 return createTun(cDns.data(), cIncludeRoutes.data(), cExcludeRoutes.data(), mtu, priv);
             },
-            ifaddrs.value(), dns.value());
+            ifaddrs.value(), dns.value(), log);
     if (!res) {
         return res.error();
     }
