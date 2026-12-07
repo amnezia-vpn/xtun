@@ -3,6 +3,7 @@
 
 #include "xtun.h"
 
+#include <cstdio>
 #include <string>
 
 namespace libxtun
@@ -43,6 +44,17 @@ namespace libxtun
         Handler m_handler = nullptr;
         void *m_priv = nullptr;
     };
+
+    inline std::string osError(unsigned long code)
+    {
+        char text[32];
+        if (code >= 0x80000000UL) {
+            std::snprintf(text, sizeof(text), "error 0x%lx", code);
+        } else {
+            std::snprintf(text, sizeof(text), "error %lu", code);
+        }
+        return text;
+    }
 }
 
 #endif // LIBXTUN_TUNNEL_LOG_H

@@ -22,12 +22,12 @@ namespace libxtun
         constexpr UINT16 DNS_PORT = 53;
         constexpr UINT16 DNS_TLS_PORT = 853;
 
-        libxtun_error cleanupWfp()
+        libxtun_error cleanupWfp(const TunnelLog &log)
         {
             // Old HARD KillSwitch filters may remain in either sublayer.
             // Do cleanup in both the regular (false) and driver (true) sublayers
             for (const bool splitTunnel : { false, true }) {
-                auto engine = wfp::WfpEngine::open(makeWfpConfig(true, splitTunnel));
+                auto engine = wfp::WfpEngine::open(makeWfpConfig(true, splitTunnel), log);
                 if (!engine) {
                     return engine.error();
                 }
@@ -99,20 +99,26 @@ namespace libxtun
     {
         (void)ifName;
 
+        if (ifIndex <= 0) {
+            return LIBXTUN_ERR_INVALID_ARGS;
+        }
         NET_LUID luid {};
-        if (ifIndex <= 0 || ::ConvertInterfaceIndexToLuid(static_cast<NET_IFINDEX>(ifIndex), &luid) != NO_ERROR) {
+        if (const NETIO_STATUS rc = ::ConvertInterfaceIndexToLuid(static_cast<NET_IFINDEX>(ifIndex), &luid);
+            rc != NO_ERROR) {
+            m_log.error("killswitch: cannot find the TUN interface (ifindex " + std::to_string(ifIndex)
+                        + "): " + osError(rc));
             return LIBXTUN_ERR_INVALID_ARGS;
         }
 
         // filters installed by HARD mode cannot be removed from dynamic WFP session used by SOFT
         // thus, we have to use an engine with different config
         if (!persistent()) {
-            if (const auto result = cleanupWfp(); result != LIBXTUN_OK) {
+            if (const auto result = cleanupWfp(m_log); result != LIBXTUN_OK) {
                 return result;
             }
         }
 
-        auto engine = wfp::WfpEngine::open(makeWfpConfig(persistent(), m_splitTunnel));
+        auto engine = wfp::WfpEngine::open(makeWfpConfig(persistent(), m_splitTunnel), m_log);
         if (!engine) {
             return engine.error();
         }
@@ -142,7 +148,7 @@ namespace libxtun
             m_wfp.reset();
         }
 
-        cleanupWfp();
+        cleanupWfp(m_log);
     }
 
     libxtun_error WindowsKillswitch::installFilters(std::uint64_t luidValue, const std::vector<net::IpPrefix> &prefixes,
@@ -322,11 +328,14 @@ namespace libxtun
         std::array<wchar_t, MAX_PATH> path {};
         if (::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())) == 0)
         {
+            m_log.error("killswitch: cannot read this program's path to allow its own traffic: "
+                        + osError(::GetLastError()));
             return LIBXTUN_ERR_SYSTEM;
         }
 
         FWP_BYTE_BLOB *rawAppId = nullptr;
-        if (::FwpmGetAppIdFromFileName(path.data(), &rawAppId) != ERROR_SUCCESS) {
+        if (const DWORD result = ::FwpmGetAppIdFromFileName(path.data(), &rawAppId); result != ERROR_SUCCESS) {
+            m_log.error("killswitch: cannot get this program's AppID to allow its own traffic: " + osError(result));
             return LIBXTUN_ERR_SYSTEM;
         }
         const std::unique_ptr<FWP_BYTE_BLOB, wfp::FwpmMemoryDeleter> appId(rawAppId);
