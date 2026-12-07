@@ -96,7 +96,7 @@ namespace libxtun
         if (!ifAddrs) {
             return fail(ifAddrs.error());
         }
-        auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name);
+        auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name, log);
         if (!appSplitTunnel) {
             log.error(failure("create: app split", appSplitTunnel.error()));
             return fail(appSplitTunnel.error());
@@ -105,12 +105,12 @@ namespace libxtun
         auto tun = std::unique_ptr<Tunnel>(new Tunnel(log));
         tun->m_dnsDefaults = std::move(dnsDefaults).value();
         tun->m_addrs = std::move(ifAddrs).value();
-        tun->m_device = createTunDevice();
-        tun->m_router = Router::create(*tun);
+        tun->m_device = createTunDevice(log);
+        tun->m_router = Router::create(*tun, log);
         tun->m_splitTunnel = std::move(appSplitTunnel).value();
         // With exclusions, KillSwitch puts its filters into the driver's WFP sublayer.
         tun->m_killswitch = Killswitch::create(opts.killswitch_mode, opts.macos_group, std::move(dnsExceptions).value(),
-                                               tun->m_splitTunnel != nullptr);
+                                               tun->m_splitTunnel != nullptr, log);
 
         auto &dev = tun->m_device;
         auto &router = tun->m_router;
@@ -139,7 +139,7 @@ namespace libxtun
             return fail(rc);
         }
 
-        tun->m_dns = Dns::create(dev->ifIndex(), dev->name());
+        tun->m_dns = Dns::create(dev->ifIndex(), dev->name(), log);
 
         log.info("tunnel created: " + dev->name() + ", ifindex " + std::to_string(dev->ifIndex()) + ", MTU "
                  + std::to_string(tun->m_defaultMtu) + ", killswitch " + killswitchModeName(opts.killswitch_mode));
@@ -248,7 +248,7 @@ namespace libxtun
         if (m_tunfactory) {
             m_dispatcher.event(ProxyEvent::Down);
             if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
-                auto dev = createTunDevice();
+                auto dev = createTunDevice(m_log);
                 if (auto err = dev->adoptFd(fd)) {
                     return failed(err);
                 }

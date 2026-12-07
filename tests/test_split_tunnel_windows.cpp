@@ -88,7 +88,7 @@ TEST(SplitTunnelOwnership, RejectsSecondOwnerAndClosesItsHandle)
         GTEST_SKIP() << "Another process already owns the driver marker";
     }
 
-    const auto secondOwner = libxtun::WindowsSplitTunnel::open({}, utf16(test::SPLIT_SERVICE_NAME).value());
+    const auto secondOwner = libxtun::WindowsSplitTunnel::open({}, test::SPLIT_SERVICE_NAME);
     ASSERT_FALSE(secondOwner);
     EXPECT_EQ(secondOwner.error(), LIBXTUN_ERR_SPLIT_BUSY);
 
@@ -108,7 +108,7 @@ TEST(SplitTunnelDriver, OpenReadsStartedState)
         GTEST_SKIP() << reason;
     }
 
-    const auto component = WindowsSplitTunnel::open({}, utf16(test::SPLIT_SERVICE_NAME).value());
+    const auto component = WindowsSplitTunnel::open({}, test::SPLIT_SERVICE_NAME);
     ASSERT_TRUE(component) << libxtun_strerror(component.error());
     const auto state = component.value()->state();
     ASSERT_TRUE(state) << libxtun_strerror(state.error());
@@ -121,7 +121,7 @@ TEST(SplitTunnelDriver, OpenRejectsMissingService)
         GTEST_SKIP() << reason;
     }
 
-    const auto component = WindowsSplitTunnel::open({}, L"XtunMissingService");
+    const auto component = WindowsSplitTunnel::open({}, "XtunMissingService");
     ASSERT_FALSE(component);
     EXPECT_EQ(component.error(), LIBXTUN_ERR_SPLIT_DRIVER);
 }

@@ -53,90 +53,101 @@
 namespace libxtun
 {
 
-    std::unique_ptr<Router> Router::create(RouterListener &listener)
+    std::unique_ptr<Router> Router::create(RouterListener &listener, const TunnelLog &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
+        (void)log;
         return std::make_unique<LinuxRouter>(listener);
 #elif defined(__APPLE__) && TARGET_OS_OSX
+        (void)log;
         return std::make_unique<MacosRouter>(listener);
 #elif defined(_WIN32)
-        return std::make_unique<WindowsRouter>(listener);
+        return std::make_unique<WindowsRouter>(listener, log);
 #else
+        (void)log;
         return nullptr;
 #endif
     }
 
-    std::unique_ptr<Dns> Dns::create(int ifIndex, const std::string &ifName)
+    std::unique_ptr<Dns> Dns::create(int ifIndex, const std::string &ifName, const TunnelLog &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)ifName;
+        (void)log;
         return LinuxDns::open(ifIndex);
 #elif defined(__APPLE__) && TARGET_OS_OSX
         (void)ifIndex;
+        (void)log;
         return MacosDns::open(ifName);
 #elif defined(_WIN32)
         (void)ifName;
-        return WindowsDns::open(ifIndex);
+        return WindowsDns::open(ifIndex, log);
 #else
         (void)ifIndex;
         (void)ifName;
+        (void)log;
         return nullptr;
 #endif
     }
 
-    std::unique_ptr<TunDevice> createTunDevice()
+    std::unique_ptr<TunDevice> createTunDevice(const TunnelLog &log)
     {
 #if defined(_WIN32)
-        return std::make_unique<WindowsTunDevice>();
+        return std::make_unique<WindowsTunDevice>(log);
 #elif defined(__APPLE__)
+        (void)log;
         return std::make_unique<MacosTunDevice>();
 #elif defined(__linux__) || defined(__ANDROID__)
+        (void)log;
         return std::make_unique<LinuxTunDevice>();
 #endif
     }
 
     std::unique_ptr<Killswitch> Killswitch::create(libxtun_killswitch_mode mode, int macosGroup,
-                                                   std::vector<net::IpAddress> dnsExceptions, bool splitTunnel)
+                                                   std::vector<net::IpAddress> dnsExceptions, bool splitTunnel,
+                                                   const TunnelLog &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)macosGroup;
         (void)splitTunnel;
+        (void)log;
         return std::make_unique<LinuxKillswitch>(mode, std::move(dnsExceptions));
 #elif defined(__APPLE__) && TARGET_OS_OSX
         (void)splitTunnel;
+        (void)log;
         return std::make_unique<MacosKillswitch>(mode, macosGroup, std::move(dnsExceptions));
 #elif defined(_WIN32)
         (void)macosGroup;
-        return std::make_unique<WindowsKillswitch>(mode, std::move(dnsExceptions), splitTunnel);
+        return std::make_unique<WindowsKillswitch>(mode, std::move(dnsExceptions), splitTunnel, log);
 #else
         (void)mode;
         (void)macosGroup;
         (void)dnsExceptions;
         (void)splitTunnel;
+        (void)log;
         return nullptr;
 #endif
     }
 
-    ResultXtun<std::unique_ptr<AppSplitTunnel>> AppSplitTunnel::create(const char *const *apps, const char *serviceName)
+    ResultXtun<std::unique_ptr<AppSplitTunnel>> AppSplitTunnel::create(const char *const *apps, const char *serviceName,
+                                                                       const TunnelLog &log)
     {
         if (apps == nullptr || *apps == nullptr) {
             return std::unique_ptr<AppSplitTunnel>();
         }
 #if defined(_WIN32) && !defined(_M_ARM64EC) && (defined(_M_X64) || defined(__x86_64__))
-        auto paths = split::executablePaths(apps);
+        auto paths = split::executablePaths(apps, log);
         if (!paths) {
             return fail(paths.error());
         }
         if (serviceName == nullptr || *serviceName == '\0') {
+            log.error("app split: split_service_name is empty");
             return fail(LIBXTUN_ERR_INVALID_ARGS);
         }
-        const auto utf16ServiceName = split::utf16(serviceName);
-        if (!utf16ServiceName) {
-            return fail(utf16ServiceName.error());
-        }
-        return WindowsSplitTunnel::open(std::move(paths).value(), utf16ServiceName.value());
+        return WindowsSplitTunnel::open(std::move(paths).value(), serviceName, log);
 #else
         (void)serviceName;
+        (void)log;
         return fail(LIBXTUN_ERR_UNSUPPORTED);
 #endif
     }

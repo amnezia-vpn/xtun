@@ -10,6 +10,7 @@
 #include <netioapi.h>
 
 #include <memory>
+#include <string>
 
 namespace libxtun
 {
@@ -18,24 +19,25 @@ namespace libxtun
     class WindowsDns final : public Dns
     {
     public:
-        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings) noexcept
-            : m_ifIndex(ifIndex), m_guid(guid), m_setSettings(setSettings)
+        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings, const TunnelLog &log = {}) noexcept
+            : m_ifIndex(ifIndex), m_guid(guid), m_setSettings(setSettings), m_log(log)
         {
         }
 
-        static std::unique_ptr<WindowsDns> open(int ifIndex);
+        static std::unique_ptr<WindowsDns> open(int ifIndex, const TunnelLog &log);
 
     protected:
         libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) override;
         void revertResolvers() noexcept override;
 
     private:
-        bool setNameServers(int family, const std::vector<net::IpAddress> &servers);
+        bool setNameServers(int family, const std::vector<net::IpAddress> &servers, std::string &error);
         void flushResolverCache();
 
         int m_ifIndex = 0;
         GUID m_guid {};
         SetInterfaceDnsSettingsFn m_setSettings = nullptr;
+        const TunnelLog m_log;
     };
 }
 
