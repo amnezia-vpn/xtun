@@ -56,8 +56,7 @@ namespace libxtun
     std::unique_ptr<Router> Router::create(RouterListener &listener, const TunnelLog &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
-        (void)log;
-        return std::make_unique<LinuxRouter>(listener);
+        return std::make_unique<LinuxRouter>(listener, log);
 #elif defined(__APPLE__) && TARGET_OS_OSX
         (void)log;
         return std::make_unique<MacosRouter>(listener);
@@ -73,8 +72,7 @@ namespace libxtun
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)ifName;
-        (void)log;
-        return LinuxDns::open(ifIndex);
+        return LinuxDns::open(ifIndex, log);
 #elif defined(__APPLE__) && TARGET_OS_OSX
         (void)ifIndex;
         (void)log;
@@ -98,8 +96,7 @@ namespace libxtun
         (void)log;
         return std::make_unique<MacosTunDevice>();
 #elif defined(__linux__) || defined(__ANDROID__)
-        (void)log;
-        return std::make_unique<LinuxTunDevice>();
+        return std::make_unique<LinuxTunDevice>(log);
 #endif
     }
 
@@ -110,8 +107,7 @@ namespace libxtun
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)macosGroup;
         (void)splitTunnel;
-        (void)log;
-        return std::make_unique<LinuxKillswitch>(mode, std::move(dnsExceptions));
+        return std::make_unique<LinuxKillswitch>(mode, std::move(dnsExceptions), log);
 #elif defined(__APPLE__) && TARGET_OS_OSX
         (void)splitTunnel;
         (void)log;

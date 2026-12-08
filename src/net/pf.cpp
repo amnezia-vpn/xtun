@@ -10,7 +10,11 @@ namespace libxtun::pf
 {
     ResultXtun<std::string> pfctl(const std::vector<std::string> &args, const std::string &input)
     {
-        return spawn::run(BINARY, args, input);
+        auto result = spawn::run(BINARY, args, input);
+        if (!result) {
+            return fail(result.error().code);
+        }
+        return std::move(result).value();
     }
 
     libxtun_error loadRules(const std::string &rules, const std::string &anchor)
