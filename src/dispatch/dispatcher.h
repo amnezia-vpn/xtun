@@ -26,6 +26,7 @@ namespace libxtun::dispatch
         bool detach(Proxy *proxy);
         void clear();
         bool empty() const;
+        bool up() const;
 
         void event(ProxyEvent ev);
         void reconnect();

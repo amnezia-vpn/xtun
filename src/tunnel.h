@@ -80,6 +80,7 @@ namespace libxtun
         std::vector<net::IpPrefix> m_addrs;
         std::vector<net::IpAddress> m_dnsDefaults;
         int m_defaultMtu = 1420;
+        bool m_tornDown = false;
         dispatch::Dispatcher m_dispatcher;
     };
 }

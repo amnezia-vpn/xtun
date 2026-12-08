@@ -240,11 +240,19 @@ namespace libxtun
             return failed(LIBXTUN_ERR_SYSTEM);
         }
 
+        m_tornDown = false;
+        // Bring up dispatcher if it was torn down by a failure
+        if (m_device->up() && !m_dispatcher.up()) {
+            m_dispatcher.event(ProxyEvent::Up);
+        }
+
         return LIBXTUN_OK;
     }
 
     void Tunnel::teardownLocked()
     {
+        m_dispatcher.event(ProxyEvent::Down);
+        m_tornDown = true;
         // Remove the exclusions first. deactivate() blocks all apps until the VPN settings are removed,
         // so excluded apps cannot go through the VPN routes in between.
         libxtun_error splitError = LIBXTUN_OK;
@@ -271,6 +279,12 @@ namespace libxtun
     void Tunnel::emit(ProxyEvent ev)
     {
         std::unique_lock lock(m_mutex);
+        // Do not bring up dispatcher and proxies if it was torn down by a failure
+        // New attach will do that explicitly after applying system stuff which may be
+        // in inconsistent state at this point
+        if (ev == ProxyEvent::Up && m_tornDown) {
+            return;
+        }
         m_dispatcher.event(ev);
     }
 
