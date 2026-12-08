@@ -1,10 +1,12 @@
 module github.com/amnezia-vpn/libxtun/goxtun
 
-go 1.27
+go 1.27.0
 
 require (
 	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814-0.20260813135540-08271d00b330
+	github.com/amnezia-vpn/http2 v0.1.0
 	github.com/xtls/xray-core v1.260327.1-0.20261124230344-5d8b20239ff6
+	golang.org/x/net v0.63.0
 	google.golang.org/protobuf v1.36.12
 	gvisor.dev/gvisor v0.0.0-20260122175437-89a5d21be8f0
 )
@@ -45,7 +47,6 @@ require (
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/crypto/x509roots/fallback v0.0.0-20261020153306-9f2b28d4331a // indirect
 	golang.org/x/exp v0.0.0-20240506185415-9bf2ced13842 // indirect
-	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect

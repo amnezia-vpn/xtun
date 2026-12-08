@@ -24,8 +24,9 @@ func init() {
 }
 
 type ownedOutbound struct {
-	owner *Instance
-	inner proxy.Outbound
+	owner        *Instance
+	inner        proxy.Outbound
+	releaseXHTTP func()
 }
 
 var _ proxy.Outbound = (*ownedOutbound)(nil)
@@ -44,6 +45,9 @@ func (o *ownedOutbound) Process(ctx context.Context, link *transport.Link, diale
 }
 
 func (o *ownedOutbound) Close() error {
+	if o.releaseXHTTP != nil {
+		defer o.releaseXHTTP()
+	}
 	return common.Close(o.inner)
 }
 
@@ -77,7 +81,7 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 		return nil, fmt.Errorf("xray: inner wrong type %T", raw)
 	}
 
-	return &ownedOutbound{owner: owner, inner: inner}, nil
+	return &ownedOutbound{owner: owner, inner: inner, releaseXHTTP: setupXHTTP(ctx, innerConfig)}, nil
 }
 
 type outboundProcess struct {

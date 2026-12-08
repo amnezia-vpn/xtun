@@ -1,5 +1,7 @@
 github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814-0.20260813135540-08271d00b330 h1:YpkUOAKYLo+QdZE198L+PKKXl2n8d3peI/SsVwqMqIo=
 github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814-0.20260813135540-08271d00b330/go.mod h1:YoPc6qcOZqD7TXZ1xpedD8Sx3aSKsxN05ZqEFmXDNHk=
+github.com/amnezia-vpn/http2 v0.1.0 h1:6wImnU5HMGe93X3Qp1SgMMcveT+xSEp9DgxjPtPhSc8=
+github.com/amnezia-vpn/http2 v0.1.0/go.mod h1:aDHk/Bt7IWGFEsNw3KMmdWBtpYRewfWnJQjFghzNFIc=
 github.com/apernet/quic-go v0.63.1-0.20261004180939-a10df75c260c h1:cxK8qTA0YCsj68A7zLYDCfPgMTOyt3ePkHh+oXEmYU0=
 github.com/apernet/quic-go v0.63.1-0.20261004180939-a10df75c260c/go.mod h1:J7UZVOMF2M1LiE3iiUZWPuy8YCPAcLJOwVURrfJCvc0=
 github.com/chzyer/logex v1.1.10/go.mod h1:+Ywpsq7O8HXn0nuIou7OrIPyXbp3wmkHB+jjWRnGsAI=
