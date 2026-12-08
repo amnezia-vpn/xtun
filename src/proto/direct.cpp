@@ -50,10 +50,12 @@ namespace libxtun::proto
 
     ProxyProfile Direct::buildProfile() const
     {
-        return ProxyProfile { {
-                net::IpPrefix(net::IpAddress::fromV4(in_addr {}), 0),
-                net::IpPrefix(net::IpAddress::fromV6(in6_addr {}), 0),
-        } };
+        ProxyProfile profile;
+        profile.routes = {
+            net::IpPrefix(net::IpAddress::fromV4(in_addr {}), 0),
+            net::IpPrefix(net::IpAddress::fromV6(in6_addr {}), 0),
+        };
+        return profile;
     }
 
     void Direct::event(ProxyEvent ev)
