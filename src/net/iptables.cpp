@@ -35,30 +35,28 @@ namespace libxtun::iptables
             return std::nullopt;
         }
 
-        ResultXtun<std::string> execute(std::string_view name, const std::vector<std::string> &args,
-                                        const std::string &input = {})
+        ResultXtunText<std::string> execute(std::string_view name, const std::vector<std::string> &args,
+                                            const std::string &input = {})
         {
             const std::optional<std::string> path = binaryPath(name);
             if (!path) {
-                return fail(LIBXTUN_ERR_SYSTEM);
+                return fail(LIBXTUN_ERR_SYSTEM, std::string(name) + " is not found in /usr/sbin or /sbin");
             }
             return spawn::run(path->c_str(), args, input);
         }
     }
 
-    libxtun_error run(int family, const std::vector<std::string> &args)
+    ResultXtunText<std::string> run(int family, const std::vector<std::string> &args)
     {
-        const auto result = execute(iptablesBin(family), args);
-        return result ? LIBXTUN_OK : result.error();
+        return execute(iptablesBin(family), args);
     }
 
-    libxtun_error restore(int family, const std::string &rules)
+    ResultXtunText<std::string> restore(int family, const std::string &rules)
     {
-        const auto result = execute(iptablesRestoreBin(family), { "--noflush" }, rules);
-        return result ? LIBXTUN_OK : result.error();
+        return execute(iptablesRestoreBin(family), { "--noflush" }, rules);
     }
 
-    ResultXtun<std::string> rules(int family, const std::string &table, const std::string &chain)
+    ResultXtunText<std::string> rules(int family, const std::string &table, const std::string &chain)
     {
         return execute(iptablesBin(family), { "-t", table, "-S", chain });
     }

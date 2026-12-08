@@ -8,8 +8,8 @@
 
 namespace libxtun::iptables
 {
-    libxtun_error run(int family, const std::vector<std::string> &args);
-    libxtun_error restore(int family, const std::string &rules);
-    ResultXtun<std::string> rules(int family, const std::string &table, const std::string &chain);
+    ResultXtunText<std::string> run(int family, const std::vector<std::string> &args);
+    ResultXtunText<std::string> restore(int family, const std::string &rules);
+    ResultXtunText<std::string> rules(int family, const std::string &table, const std::string &chain);
 }
 #endif

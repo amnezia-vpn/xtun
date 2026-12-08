@@ -40,7 +40,8 @@ namespace libxtun
 
     namespace spawn
     {
-        ResultXtun<std::string> run(const char *binary, const std::vector<std::string> &args, const std::string &input);
+        ResultXtunText<std::string> run(const char *binary, const std::vector<std::string> &args,
+                                        const std::string &input);
     }
 }
 

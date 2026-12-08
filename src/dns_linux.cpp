@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <memory>
 #include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -99,10 +100,11 @@ namespace libxtun
         }
     }
 
-    std::unique_ptr<LinuxDns> LinuxDns::open(int ifIndex)
+    std::unique_ptr<LinuxDns> LinuxDns::open(int ifIndex, const TunnelLog &log)
     {
         sd_bus *rawBus = nullptr;
-        if (sd_bus_open_system(&rawBus) < 0) {
+        if (const int rc = sd_bus_open_system(&rawBus); rc < 0) {
+            log.warning("DNS: cannot connect to the system D-Bus, DNS servers will not be set: " + osError(-rc));
             return nullptr;
         }
         std::unique_ptr<sd_bus, SdBusDeleter> bus(rawBus);
@@ -115,16 +117,29 @@ namespace libxtun
                                           RESOLVED_NAME);
         const std::unique_ptr<sd_bus_message, SdBusMessageDeleter> reply(rawReply);
 
-        int hasOwner = 0;
-        if (rc < 0 || sd_bus_message_read(reply.get(), "b", &hasOwner) < 0 || hasOwner == 0) {
+        if (rc < 0) {
+            log.warning("DNS: cannot check whether systemd-resolved is running, DNS servers will not be set: "
+                        + osError(-rc));
             return nullptr;
         }
-        return std::make_unique<LinuxDns>(std::move(bus), ifIndex);
+        int hasOwner = 0;
+        if (sd_bus_message_read(reply.get(), "b", &hasOwner) < 0 || hasOwner == 0) {
+            log.warning("DNS: systemd-resolved is not running, DNS servers will not be set");
+            return nullptr;
+        }
+        return std::make_unique<LinuxDns>(std::move(bus), ifIndex, log);
     }
 
     libxtun_error LinuxDns::applyResolvers(const std::vector<net::IpAddress> &resolvers)
     {
-        if (setLinkDns(m_bus.get(), m_ifIndex, resolvers) < 0 || setLinkDomains(m_bus.get(), m_ifIndex) < 0) {
+        if (const int rc = setLinkDns(m_bus.get(), m_ifIndex, resolvers); rc < 0) {
+            m_log.error("DNS: cannot set DNS servers to " + serverList(resolvers)
+                        + " on the TUN interface in systemd-resolved: " + osError(-rc));
+            revert();
+            return LIBXTUN_ERR_DNS;
+        }
+        if (const int rc = setLinkDomains(m_bus.get(), m_ifIndex); rc < 0) {
+            m_log.error("DNS: cannot send all DNS queries to the TUN interface in systemd-resolved: " + osError(-rc));
             revert();
             return LIBXTUN_ERR_DNS;
         }
@@ -134,7 +149,9 @@ namespace libxtun
 
     void LinuxDns::revertResolvers() noexcept
     {
-        BusMessage(m_bus.get(), "RevertLink").append("i", m_ifIndex).send();
+        if (const int rc = BusMessage(m_bus.get(), "RevertLink").append("i", m_ifIndex).send(); rc < 0) {
+            m_log.warning("DNS: cannot remove DNS settings of the TUN interface in systemd-resolved: " + osError(-rc));
+        }
     }
 
     void LinuxDns::flushResolverCache()
