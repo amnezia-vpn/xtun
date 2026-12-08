@@ -103,6 +103,12 @@ namespace libxtun::dispatch
         return m_iomap.empty();
     }
 
+    bool Dispatcher::up() const
+    {
+        std::unique_lock lock(m_mutex);
+        return m_pump.joinable();
+    }
+
     void Dispatcher::teardown(Proxy *proxy, IoMap::mapped_type &entry)
     {
         {
@@ -133,6 +139,9 @@ namespace libxtun::dispatch
     void Dispatcher::reconnect()
     {
         std::unique_lock lock(m_mutex);
+        if (!m_pump.joinable()) {
+            return;
+        }
 
         for (const auto &proxy : m_iomap | std::views::keys) {
             proxy->event(ProxyEvent::Down);

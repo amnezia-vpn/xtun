@@ -276,16 +276,30 @@ TEST_F(TunnelRollbackTunfactory, FailedAttachRestoresThePreviousSet)
             << "the attached proxies are not A and C";
 }
 
-TEST_F(TunnelRollbackTunfactory, FailedRestoreDetachesEveryProxy)
+TEST_F(TunnelRollbackTunfactory, FailedRestoreBringsProxiesBackOnNextAttach)
+{
+    ASSERT_EQ(m_tunnel->attachProxy(&m_proxyA), LIBXTUN_OK);
+    m_failCond = [](const ProxyProfile &) { return true; };
+    EXPECT_EQ(m_tunnel->attachProxy(&m_proxyB), LIBXTUN_ERR_DEVICE_CREATE);
+    EXPECT_EQ(lastEvent(m_proxyA), ProxyEvent::Down) << "A is not down after the failed restore";
+
+    m_failCond = nullptr;
+    ASSERT_EQ(m_tunnel->attachProxy(&m_proxyC), LIBXTUN_OK);
+    EXPECT_EQ(m_calls.back().profile.includeRoutes, prefixes({ "10.0.0.0/8", "172.16.0.0/12" }))
+            << "the attached proxies are not A and C";
+    EXPECT_EQ(lastEvent(m_proxyA), ProxyEvent::Up) << "A is not up after C was attached";
+}
+
+TEST_F(TunnelRollbackTunfactory, FailedRestoreKeepsProxiesDownOnLinkAndUplinkEvents)
 {
     ASSERT_EQ(m_tunnel->attachProxy(&m_proxyA), LIBXTUN_OK);
     m_failCond = [](const ProxyProfile &) { return true; };
     EXPECT_EQ(m_tunnel->attachProxy(&m_proxyB), LIBXTUN_ERR_DEVICE_CREATE);
 
-    m_failCond = nullptr;
-    ASSERT_EQ(m_tunnel->attachProxy(&m_proxyC), LIBXTUN_OK);
-    EXPECT_EQ(m_calls.back().profile.includeRoutes, prefixes({ "172.16.0.0/12" }))
-            << "a proxy stayed attached after the rollback";
+    m_tunnel->onLinkStateChanged(true);
+    EXPECT_EQ(lastEvent(m_proxyA), ProxyEvent::Down) << "A is up after the link came up";
+    m_tunnel->networkChanged();
+    EXPECT_EQ(lastEvent(m_proxyA), ProxyEvent::Down) << "A is up after the uplink changed";
 }
 #endif // WIN32
 
