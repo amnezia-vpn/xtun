@@ -3,6 +3,7 @@
 
 #include "xtun.h"
 
+#include <string>
 #include <utility>
 #include <variant>
 
@@ -92,6 +93,23 @@ namespace libxtun
     };
 
     template<typename T> using ResultXtun = ResultGeneric<T, enum libxtun_error>;
+
+    struct ErrorText
+    {
+        ErrorText(libxtun_error errorCode, std::string errorText) : code(errorCode), text(std::move(errorText))
+        {
+        }
+
+        libxtun_error code;
+        std::string text;
+    };
+
+    template<typename T> using ResultXtunText = ResultGeneric<T, ErrorText>;
+
+    inline Failure<ErrorText> fail(libxtun_error code, std::string text)
+    {
+        return Failure<ErrorText> { ErrorText(code, std::move(text)) };
+    }
 
 }
 

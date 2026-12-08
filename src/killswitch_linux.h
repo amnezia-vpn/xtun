@@ -16,8 +16,9 @@ namespace libxtun
     class LinuxKillswitch final : public Killswitch
     {
     public:
-        explicit LinuxKillswitch (libxtun_killswitch_mode mode, std::vector<net::IpAddress> dnsExceptions) noexcept
-            : Killswitch(mode, std::move(dnsExceptions))
+        LinuxKillswitch(libxtun_killswitch_mode mode, std::vector<net::IpAddress> dnsExceptions,
+                        const TunnelLog &log) noexcept
+            : Killswitch(mode, std::move(dnsExceptions)), m_log(log)
         {
         }
         ~LinuxKillswitch() override;
@@ -34,6 +35,7 @@ namespace libxtun
         std::vector<net::IpPrefix> m_prefixes;
         std::vector<net::IpPrefix> m_excludes;
         std::vector<net::IpAddress> m_dnsServers;
+        const TunnelLog m_log;
     };
 }
 #endif
