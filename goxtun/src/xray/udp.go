@@ -2,6 +2,7 @@ package xray
 
 import (
 	"context"
+	"time"
 
 	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
@@ -124,10 +125,15 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	idleTimeout := i.udpIdleTimeout
+	if id.LocalPort == 53 {
+		idleTimeout = 10 * time.Second
+	}
+
 	timer := signal.CancelAfterInactivity(ctx, func() {
 		cancel()
 		conn.Close()
-	}, i.udpIdleTimeout)
+	}, idleTimeout)
 	defer timer.SetTimeout(0)
 	if ctx.Err() != nil {
 		return
