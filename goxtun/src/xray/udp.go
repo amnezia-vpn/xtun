@@ -3,6 +3,7 @@ package xray
 import (
 	"context"
 
+	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -21,7 +22,7 @@ import (
 type udpActivityConn struct {
 	conn     *gonet.UDPConn
 	timer    *signal.ActivityTimer
-	activity *udpActivity
+	activity *diagnostics.UDPActivity
 }
 
 func (c *udpActivityConn) Read(p []byte) (int, error) {
@@ -30,7 +31,7 @@ func (c *udpActivityConn) Read(p []byte) (int, error) {
 		c.timer.Update()
 
 		if c.activity != nil {
-			c.activity.touch()
+			c.activity.Observe(p[:n], true)
 		}
 	}
 
@@ -43,7 +44,7 @@ func (c *udpActivityConn) Write(p []byte) (int, error) {
 		c.timer.Update()
 
 		if c.activity != nil {
-			c.activity.touch()
+			c.activity.Observe(p[:n], false)
 		}
 	}
 
@@ -165,7 +166,7 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	}
 
 	if i.profile != nil {
-		activityConn.activity = i.trackUDP(id.LocalPort)
+		activityConn.activity = i.trackUDP(id)
 		defer i.untrackUDP(activityConn.activity)
 	}
 
