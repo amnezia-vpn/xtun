@@ -2,8 +2,8 @@
 #define TEST_MEMPROXY_H
 
 #include "proxy.h"
+#include <algorithm>
 #include <condition_variable>
-#include <cstring>
 #include <functional>
 #include <mutex>
 #include <thread>
@@ -61,7 +61,7 @@ namespace libxtun::test
             m_rcvCv.wait_for(lock, timeout, [this]() { return !m_rcvBuf.empty() || m_stopped; });
 
             size_t n = std::min(buf.size(), m_rcvBuf.size());
-            std::memcpy(buf.data(), m_rcvBuf.data(), n);
+            std::copy_n(m_rcvBuf.begin(), n, buf.begin());
             m_rcvBuf.clear();
             return n;
         }
