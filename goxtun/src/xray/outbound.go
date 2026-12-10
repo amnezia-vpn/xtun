@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 
 	"github.com/xtls/xray-core/common"
 	"github.com/xtls/xray-core/common/serial"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/proxy"
+	"github.com/xtls/xray-core/proxy/vless"
+	vlessoutbound "github.com/xtls/xray-core/proxy/vless/outbound"
 	"github.com/xtls/xray-core/transport"
 	"github.com/xtls/xray-core/transport/internet"
 	"google.golang.org/protobuf/proto"
@@ -68,6 +71,20 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 	innerConfig, err := config.Inner.GetInstance()
 	if err != nil {
 		return nil, err
+	}
+
+	if cfg, ok := innerConfig.(*vlessoutbound.Config); runtime.GOOS == "ios" && ok {
+		var account vless.Account
+		if err := proto.Unmarshal(cfg.GetVnext().GetUser().GetAccount().GetValue(), &account); err != nil {
+			return nil, err
+		}
+		if account.Flow == vless.XRV {
+			cfg.Multiplex = &vless.Multiplex{
+				Concurrency:     0,
+				XudpConcurrency: 128,
+				XudpProxyUDP443: "reject",
+			}
+		}
 	}
 
 	raw, err := common.CreateObject(ctx, innerConfig)
