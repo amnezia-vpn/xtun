@@ -7,7 +7,9 @@ import (
 	"runtime"
 
 	"github.com/xtls/xray-core/common"
+	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/serial"
+	"github.com/xtls/xray-core/common/session"
 	"github.com/xtls/xray-core/core"
 	"github.com/xtls/xray-core/proxy"
 	"github.com/xtls/xray-core/proxy/vless"
@@ -29,6 +31,7 @@ func init() {
 type ownedOutbound struct {
 	owner        *Instance
 	inner        proxy.Outbound
+	dnsInner     proxy.Outbound
 	releaseXHTTP func()
 }
 
@@ -44,14 +47,22 @@ func (o *ownedOutbound) Process(ctx context.Context, link *transport.Link, diale
 
 	ctx = context.WithValue(ctx, socketOwnerKey{}, o.owner)
 
-	return o.inner.Process(ctx, link, dialer)
+	inner := o.inner
+	if outbounds := session.OutboundsFromContext(ctx); o.dnsInner != nil && len(outbounds) > 0 {
+		target := outbounds[len(outbounds)-1].Target
+		if target.Network == xnet.Network_UDP && target.Port == 53 {
+			inner = o.dnsInner
+		}
+	}
+
+	return inner.Process(ctx, link, dialer)
 }
 
 func (o *ownedOutbound) Close() error {
 	if o.releaseXHTTP != nil {
 		defer o.releaseXHTTP()
 	}
-	return common.Close(o.inner)
+	return errors.Join(common.Close(o.dnsInner), common.Close(o.inner))
 }
 
 func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedOutbound, error) {
@@ -73,14 +84,18 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 		return nil, err
 	}
 
+	var dnsConfig *vlessoutbound.Config
+
 	if cfg, ok := innerConfig.(*vlessoutbound.Config); runtime.GOOS == "ios" && ok {
 		var account vless.Account
 		if err := proto.Unmarshal(cfg.GetVnext().GetUser().GetAccount().GetValue(), &account); err != nil {
 			return nil, err
 		}
 		if account.Flow == vless.XRV {
-			cfg.Multiplex = &vless.Multiplex{
-				Concurrency:     0,
+			cfg.Multiplex = nil
+
+			dnsConfig = proto.CloneOf(cfg)
+			dnsConfig.Multiplex = &vless.Multiplex{
 				XudpConcurrency: 128,
 				XudpProxyUDP443: "reject",
 			}
@@ -98,7 +113,19 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 		return nil, fmt.Errorf("xray: inner wrong type %T", raw)
 	}
 
-	return &ownedOutbound{owner: owner, inner: inner, releaseXHTTP: setupXHTTP(ctx, innerConfig)}, nil
+	o := &ownedOutbound{owner: owner, inner: inner}
+
+	if dnsConfig != nil {
+		dnsInner, err := vlessoutbound.New(ctx, dnsConfig)
+		if err != nil {
+			common.Close(inner)
+			return nil, err
+		}
+		o.dnsInner = dnsInner
+	}
+
+	o.releaseXHTTP = setupXHTTP(ctx, innerConfig)
+	return o, nil
 }
 
 type outboundProcess struct {
