@@ -18,9 +18,9 @@ namespace libxtun
     class MacosKillswitch final : public Killswitch
     {
     public:
-        explicit MacosKillswitch (libxtun_killswitch_mode mode, int group,
-                                  std::vector<net::IpAddress> dnsExceptions) noexcept
-            : Killswitch(mode, std::move(dnsExceptions)), m_group(group)
+        MacosKillswitch(libxtun_killswitch_mode mode, int group, std::vector<net::IpAddress> dnsExceptions,
+                        const TunnelLog &log) noexcept
+            : Killswitch(mode, std::move(dnsExceptions)), m_group(group), m_log(log)
         {
         }
         ~MacosKillswitch() override;
@@ -34,6 +34,7 @@ namespace libxtun
 
     private:
         int m_group = -1;
+        const TunnelLog m_log;
         std::uint64_t m_pfToken = 0;
     };
 }
