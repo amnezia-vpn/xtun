@@ -8,38 +8,32 @@
 
 namespace libxtun::pf
 {
-    ResultXtun<std::string> pfctl(const std::vector<std::string> &args, const std::string &input)
+    ResultXtunText<std::string> pfctl(const std::vector<std::string> &args, const std::string &input)
     {
-        auto result = spawn::run(BINARY, args, input);
-        if (!result) {
-            return fail(result.error().code);
-        }
-        return std::move(result).value();
+        return spawn::run(BINARY, args, input);
     }
 
-    libxtun_error loadRules(const std::string &rules, const std::string &anchor)
+    ResultXtunText<std::string> loadRules(const std::string &rules, const std::string &anchor)
     {
 
         if (const auto result = pfctl({"-s", "rules"}, {}); !result) {
-            return result.error();
+            return fail(result.error().code, "cannot read the main pf ruleset: " + result.error().text);
         } else if (result.has_value() && (result.value().find(ANCHOR_REF) == std::string::npos)) {
-            return LIBXTUN_ERR_SYSTEM;
+            return fail(LIBXTUN_ERR_SYSTEM, std::string("the main pf ruleset does not reference anchor ") + ANCHOR_REF);
         }
-        const auto result = pfctl({ "-a", anchor, "-f", "-" }, rules);
-        return result ? LIBXTUN_OK : result.error();
+        return pfctl({ "-a", anchor, "-f", "-" }, rules);
     }
 
-    libxtun_error flushRules(const std::string &anchor)
+    ResultXtunText<std::string> flushRules(const std::string &anchor)
     {
-        const auto result = pfctl({ "-a", anchor, "-F", "all" }, {});
-        return result ? LIBXTUN_OK : result.error();
+        return pfctl({ "-a", anchor, "-F", "all" }, {});
     }
 
-    libxtun_error enable(std::uint64_t &token)
+    ResultXtunText<std::string> enable(std::uint64_t &token)
     {
-        const auto result = pfctl({ "-E" }, {});
+        auto result = pfctl({ "-E" }, {});
         if (!result) {
-            return result.error();
+            return result;
         }
 
         const std::string &output = result.value();
@@ -47,14 +41,13 @@ namespace libxtun::pf
 
         if (marker == std::string::npos || (token = std::strtoull(output.c_str() + marker + TOKEN_MARKER.size(), nullptr, 10)) == 0) {
             (void)pfctl({ "-d" }, {});
-            return LIBXTUN_ERR_SYSTEM;
+            return fail(LIBXTUN_ERR_SYSTEM, std::string(BINARY) + " -E printed no reference token");
         }
-        return LIBXTUN_OK;
+        return result;
     }
 
-    libxtun_error disable(std::uint64_t token)
+    ResultXtunText<std::string> disable(std::uint64_t token)
     {
-        const auto result = pfctl({ "-X" , std::to_string(token) }, {});
-        return result ? LIBXTUN_OK : result.error();
+        return pfctl({ "-X", std::to_string(token) }, {});
     }
 }
