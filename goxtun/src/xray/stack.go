@@ -97,10 +97,6 @@ func (i *Instance) handleTCP(ctx context.Context, request *tcp.ForwarderRequest)
 		SniffingRequest: i.sniffing,
 	})
 	flowCtx = session.TrackedConnectionError(flowCtx, i)
-	scope := &socketScope{}
-	defer scope.Close()
-
-	flowCtx = context.WithValue(flowCtx, socketScopeKey{}, scope)
 
 	outbound := new(session.Outbound)
 	flowCtx = session.ContextWithOutbounds(flowCtx, []*session.Outbound{outbound})

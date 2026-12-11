@@ -11,41 +11,6 @@ import (
 	"github.com/xtls/xray-core/transport/internet"
 )
 
-type socketScope struct {
-	mu     sync.Mutex
-	conns  []net.Conn
-	closed bool
-}
-
-func (s *socketScope) add(conn net.Conn) error {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		conn.Close()
-		return net.ErrClosed
-	}
-
-	s.conns = append(s.conns, conn)
-	s.mu.Unlock()
-	return nil
-}
-
-func (s *socketScope) Close() {
-	s.mu.Lock()
-	if s.closed {
-		s.mu.Unlock()
-		return
-	}
-
-	s.closed = true
-	conns := s.conns
-	s.conns = nil
-	s.mu.Unlock()
-	for i := range conns {
-		conns[i].Close()
-	}
-}
-
 type socketDialer struct{}
 
 func (*socketDialer) DestIpAddress() net.IP {
@@ -60,10 +25,6 @@ func (d *socketDialer) Dial(
 ) (net.Conn, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
-	}
-	scope, ok := ctx.Value(socketScopeKey{}).(*socketScope)
-	if !ok || scope == nil {
-		return nil, errors.New("xray: missing socket scope")
 	}
 
 	owner, err := socketOwnerFromContext(ctx)
@@ -88,14 +49,14 @@ func (d *socketDialer) Dial(
 		return nil, ctx.Err()
 	}
 
-	err = scope.add(conn)
-	if err != nil {
-		return nil, err
+	if !owner.trackSocket(conn) {
+		conn.Close()
+		return nil, net.ErrClosed
 	}
+
 	return conn, nil
 }
 
-type socketScopeKey struct{}
 type socketOwnerKey struct{}
 
 var registerSocketHook = sync.OnceFunc(func() {
