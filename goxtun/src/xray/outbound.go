@@ -16,6 +16,7 @@ import (
 	vlessoutbound "github.com/xtls/xray-core/proxy/vless/outbound"
 	"github.com/xtls/xray-core/transport"
 	"github.com/xtls/xray-core/transport/internet"
+	"github.com/xtls/xray-core/transport/internet/reality"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -94,10 +95,11 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 		if account.Flow == vless.XRV {
 			cfg.Multiplex = nil
 
-			dnsConfig = proto.CloneOf(cfg)
-			dnsConfig.Multiplex = &vless.Multiplex{
-				XudpConcurrency: 128,
-				XudpProxyUDP443: "reject",
+			stream, _ := session.StreamSettingsFromContext(ctx).(*internet.MemoryStreamConfig)
+			if reality.ConfigFromStreamSettings(stream) != nil &&
+				stream.ProtocolName == "tcp" &&
+				(account.Encryption == "" || account.Encryption == "none") {
+				dnsConfig = cfg
 			}
 		}
 	}
@@ -116,7 +118,7 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 	o := &ownedOutbound{owner: owner, inner: inner}
 
 	if dnsConfig != nil {
-		dnsInner, err := vlessoutbound.New(ctx, dnsConfig)
+		dnsInner, err := newLegacyDNSMux(ctx, owner, dnsConfig)
 		if err != nil {
 			common.Close(inner)
 			return nil, err
