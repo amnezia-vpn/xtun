@@ -2,7 +2,9 @@ package xray
 
 import (
 	"context"
+	"time"
 
+	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -19,14 +21,19 @@ import (
 )
 
 type udpActivityConn struct {
-	conn  *gonet.UDPConn
-	timer *signal.ActivityTimer
+	conn     *gonet.UDPConn
+	timer    *signal.ActivityTimer
+	activity *diagnostics.UDPActivity
 }
 
 func (c *udpActivityConn) Read(p []byte) (int, error) {
 	n, err := c.conn.Read(p)
 	if n > 0 {
 		c.timer.Update()
+
+		if c.activity != nil {
+			c.activity.Observe(p[:n], true)
+		}
 	}
 
 	return n, err
@@ -36,6 +43,10 @@ func (c *udpActivityConn) Write(p []byte) (int, error) {
 	n, err := c.conn.Write(p)
 	if n > 0 {
 		c.timer.Update()
+
+		if c.activity != nil {
+			c.activity.Observe(p[:n], false)
+		}
 	}
 
 	return n, err
@@ -114,10 +125,15 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
+	idleTimeout := i.udpIdleTimeout
+	if id.LocalPort == 53 {
+		idleTimeout = 10 * time.Second
+	}
+
 	timer := signal.CancelAfterInactivity(ctx, func() {
 		cancel()
 		conn.Close()
-	}, i.udpIdleTimeout)
+	}, idleTimeout)
 	defer timer.SetTimeout(0)
 	if ctx.Err() != nil {
 		return
@@ -153,6 +169,11 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	activityConn := &udpActivityConn{
 		conn:  conn,
 		timer: timer,
+	}
+
+	if i.profile != nil {
+		activityConn.activity = i.trackUDP(id)
+		defer i.untrackUDP(activityConn.activity)
 	}
 
 	link := &transport.Link{
