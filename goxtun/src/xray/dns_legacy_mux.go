@@ -25,6 +25,16 @@ import (
 
 const maxDedicatedDNSPools = 8
 
+// legacyDNSMux multiplexes UDP/53 traffic on iOS for VLESS Vision over TCP with REALITY.
+//
+// On older Xray servers, concurrent mux sessions can race when writing to a
+// shared VisionWriter. We leave the VLESS flow empty so the server uses its
+// regular writer. Vision accounts accept an empty-flow mux only if the first
+// frame looks like XUDP (UDP, session ID 0). We open and immediately close
+// session 0 without sending any payload, then let Xray manage sessions 1 and up.
+//
+// XUDP check: https://github.com/XTLS/Xray-core/blob/v26.7.11/proxy/vless/inbound/inbound.go#L180
+// Upstream fix: https://github.com/XTLS/Xray-core/commit/5745dea2b44f9c69317099e73ed8c899bbf4393f
 type legacyDNSMux struct {
 	owner  *Instance
 	ctx    context.Context
