@@ -118,10 +118,10 @@ func (p *memoryProfile) writeProfile(
 	return nil
 }
 
-func newMemoryProfile(prefix string) *memoryProfile {
+func newMemoryProfile(t *Tracker) *memoryProfile {
 	return &memoryProfile{
-		prefix:  prefix,
-		started: time.Now(),
+		prefix:  t.memoryPrefix,
+		started: t.started,
 		samples: []metrics.Sample{
 			{Name: "/memory/classes/heap/objects:bytes"},
 			{Name: "/memory/classes/heap/stacks:bytes"},
@@ -261,6 +261,8 @@ func New(verbose func(string)) *Tracker {
 	rand.Read(id[:])
 
 	t := &Tracker{
+		started:      time.Now(),
+		timings:      make(chan timingEvent, 32),
 		verbose:      verbose,
 		memoryPrefix: fmt.Sprintf("XTQA1 %x ", id),
 	}
@@ -270,6 +272,6 @@ func New(verbose func(string)) *Tracker {
 
 // Record runs synchronously until done closes; call it from a single worker.
 func (t *Tracker) Record(done <-chan struct{}, counts func() FlowCounts) {
-	p := newMemoryProfile(t.memoryPrefix)
+	p := newMemoryProfile(t)
 	p.record(t, done, counts)
 }

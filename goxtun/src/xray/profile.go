@@ -5,16 +5,7 @@ import (
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
 
-func (i *Instance) startMemoryProfile() {
-	p := diagnostics.New(i.callbacks.Verbose)
-	if p == nil {
-		return
-	}
-	i.profile = p
-	i.workers.Go(func() {
-		p.Record(i.done, i.profileCounts)
-	})
-}
+type udpActivityKey struct{}
 
 // Keep flow registration and the total count under the same outer lock.
 // The lock order is flowMu, then the diagnostics tracker's mutex.

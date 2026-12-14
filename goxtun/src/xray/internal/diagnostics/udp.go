@@ -1,6 +1,7 @@
 package diagnostics
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -33,6 +34,12 @@ type udpFlowData struct {
 	firstQuery, lastQuery                         dnsPacketInfo
 	lastReplyID, lastRCode                        uint16
 	lastTruncated                                 bool
+
+	admit                                    time.Duration
+	admitResult                              string
+	firstQueryAt, firstReplyAt, firstMatchAt time.Duration
+	firstReplyID                             uint16
+	timingVersion                            uint8 // First query, first reply, first match and Admit completion.
 }
 
 type udpFlowDetail struct {
@@ -41,6 +48,7 @@ type udpFlowDetail struct {
 	closed          bool
 	reportedAt      time.Duration
 	reportedPackets uint64
+	reportedTiming  uint8
 	data            udpFlowData
 }
 
@@ -157,10 +165,24 @@ func (a *UDPActivity) Observe(packet []byte, uplink bool) {
 	case uplink && !info.Response:
 		if v.dnsQueries == 0 {
 			v.firstQuery = info
+			v.firstQueryAt = now
+			v.timingVersion++
 		}
 		v.lastQuery = info
 		v.dnsQueries++
 	case !uplink && info.Response:
+		if v.dnsReplies == 0 {
+			v.firstReplyAt = now
+			v.timingVersion++
+			v.firstReplyID = info.ID
+		}
+		q := &v.firstQuery
+		if v.dnsQueries > 0 && v.firstMatchAt == 0 && info.ID == q.ID &&
+			info.Type == q.Type && info.Class == q.Class &&
+			bytes.EqualFold(info.Name.Data[:info.Name.Length], q.Name.Data[:q.Name.Length]) {
+			v.firstMatchAt = now
+			v.timingVersion++
+		}
 		v.dnsReplies++
 		v.lastReplyID = info.ID
 		v.lastRCode = info.RCode
@@ -203,7 +225,8 @@ func (i *Tracker) takeUDPDetails() udpDetailBatch {
 			d := a.detail
 			d.mu.Lock()
 			changed := d.data.upPackets+d.data.downPackets != d.reportedPackets
-			eligible := d.reportedAt == 0 || (changed && b.now-d.reportedAt >= udpDetailUpdateInterval)
+			eligible := d.reportedAt == 0 || d.data.timingVersion != d.reportedTiming ||
+				(changed && b.now-d.reportedAt >= udpDetailUpdateInterval)
 			if eligible {
 				b.rows = append(b.rows, udpDetailSnapshot{activity: a, slot: slot, data: d.data})
 			}
@@ -266,11 +289,21 @@ func (s udpDetailSnapshot) reported(now time.Duration) {
 	d := s.activity.detail
 	d.mu.Lock()
 	d.reportedAt = now
+	d.reportedTiming = s.data.timingVersion
 	d.reportedPackets = s.data.upPackets + s.data.downPackets
 	d.mu.Unlock()
 }
 
 type udpDNSLog struct {
+	StartMS      int64   `json:"start_ms"`
+	AdmitMS      *int64  `json:"admit_ms,omitempty"`
+	AdmitResult  string  `json:"admit_result,omitempty"`
+	FirstQueryMS *int64  `json:"first_query_ms,omitempty"`
+	FirstQueryID *uint16 `json:"first_query_id,omitempty"`
+	FirstReplyMS *int64  `json:"first_reply_ms,omitempty"`
+	FirstReplyID *uint16 `json:"first_reply_id,omitempty"`
+	FirstMatchMS *int64  `json:"first_match_ms,omitempty"`
+
 	Queries       uint64 `json:"queries"`
 	Replies       uint64 `json:"replies"`
 	Other         uint64 `json:"other,omitempty"`
@@ -335,7 +368,7 @@ func dnsQuestionType(t uint16) string {
 	}
 }
 
-func (s udpDetailSnapshot) logRecord(now time.Duration) udpFlowLog {
+func (s udpDetailSnapshot) logRecord(now, sessionStart time.Duration) udpFlowLog {
 	d := &s.data
 	at := now
 	state := "live"
@@ -357,16 +390,28 @@ func (s udpDetailSnapshot) logRecord(now time.Duration) udpFlowLog {
 	}
 	if d.tuple.LocalPort == 53 {
 		r.DNS = &udpDNSLog{
+			StartMS: (d.started - sessionStart).Milliseconds(),
 			Queries: d.dnsQueries, Replies: d.dnsReplies, Other: d.dnsOther, Unparsed: d.dnsUnparsed,
 			LastQueryID: d.lastQuery.ID, LastReplyID: d.lastReplyID, LastTruncated: d.lastTruncated,
 		}
+		if d.admitResult != "" {
+			r.DNS.AdmitMS = new(d.admit.Milliseconds())
+			r.DNS.AdmitResult = d.admitResult
+		}
 		if d.dnsQueries > 0 {
+			r.DNS.FirstQueryMS = new((d.firstQueryAt - d.started).Milliseconds())
+			r.DNS.FirstQueryID = new(d.firstQuery.ID)
 			r.DNS.FirstName = d.firstQuery.Name.String()
 			r.DNS.FirstType = dnsQuestionType(d.firstQuery.Type)
 			r.DNS.LastName = d.lastQuery.Name.String()
 			r.DNS.LastType = dnsQuestionType(d.lastQuery.Type)
 		}
+		if d.firstMatchAt != 0 {
+			r.DNS.FirstMatchMS = new((d.firstMatchAt - d.started).Milliseconds())
+		}
 		if d.dnsReplies > 0 {
+			r.DNS.FirstReplyMS = new((d.firstReplyAt - d.started).Milliseconds())
+			r.DNS.FirstReplyID = new(d.firstReplyID)
 			r.DNS.LastRCode = fmt.Sprint(d.lastRCode)
 		}
 	}
@@ -422,12 +467,21 @@ func (i *Tracker) logUDP() {
 		ClosedOverwritten uint64 `json:"closed_overwritten_total"`
 		RowsOmitted       int    `json:"log_rows_omitted_total"`
 		LogBytes          int    `json:"log_bytes"`
-	}{"summary", b.live, b.maxIdle.Milliseconds(), b.detailed, b.live - b.detailed, b.closedOverwritten, p.omittedRows, p.logBytes})
+		TimingDrops       uint64 `json:"timing_drops_total,omitempty"`
+	}{"summary", b.live, b.maxIdle.Milliseconds(), b.detailed, b.live - b.detailed, b.closedOverwritten, p.omittedRows, p.logBytes, i.timingDrops.Load()})
+	for range len(i.timings) {
+		if p.exhausted {
+			return
+		}
+		if written, _ := emit(<-i.timings); !written {
+			i.timingDrops.Add(1)
+		}
+	}
 	for index, row := range b.rows {
 		if p.exhausted {
 			break
 		}
-		written, batchFull := emit(row.logRecord(b.now))
+		written, batchFull := emit(row.logRecord(b.now, i.started.Sub(profileEpoch)))
 		if batchFull {
 			i.retryUDPDetails(b.rows[index:])
 			break

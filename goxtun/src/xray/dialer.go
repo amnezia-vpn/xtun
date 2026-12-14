@@ -119,7 +119,13 @@ func dialTCP(
 		})
 	}
 
-	return dialer.DialContext(ctx, "tcp", dest.NetAddr())
+	if owner.profile == nil {
+		return dialer.DialContext(ctx, "tcp", dest.NetAddr())
+	}
+	start := time.Now()
+	conn, err := dialer.DialContext(ctx, "tcp", dest.NetAddr())
+	owner.profile.RecordTiming(ctx, "tcp_dial", "", start, err)
+	return conn, err
 }
 
 func dialUDP(

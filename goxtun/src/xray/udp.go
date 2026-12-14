@@ -174,6 +174,9 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	if i.profile != nil {
 		activityConn.activity = i.trackUDP(id)
 		defer i.untrackUDP(activityConn.activity)
+		if id.LocalPort == 53 {
+			flowCtx = context.WithValue(flowCtx, udpActivityKey{}, activityConn.activity)
+		}
 	}
 
 	link := &transport.Link{

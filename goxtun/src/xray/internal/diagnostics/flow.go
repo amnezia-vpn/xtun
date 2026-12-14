@@ -15,6 +15,10 @@ type Tracker struct {
 	udp    map[*UDPActivity]uint16
 
 	diagnostics  udpDiagnostics
+	started      time.Time
+	openID       atomic.Uint64
+	timings      chan timingEvent
+	timingDrops  atomic.Uint64
 	verbose      func(string)
 	memoryPrefix string
 }

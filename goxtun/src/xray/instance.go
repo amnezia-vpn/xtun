@@ -124,6 +124,7 @@ func NewInstance(
 		endpoint:          endpoint,
 		nicID:             nicID,
 		callbacks:         callbacks,
+		profile:           diagnostics.New(callbacks.Verbose),
 		cancel:            cancel,
 		events:            make(chan Event),
 		upNotify:          make(chan struct{}, 1),
@@ -229,7 +230,11 @@ func NewInstance(
 		return nil, err
 	}
 
-	i.startMemoryProfile()
+	if i.profile != nil {
+		i.workers.Go(func() {
+			i.profile.Record(i.done, i.profileCounts)
+		})
+	}
 
 	if err := i.initTCP(i.xrayctx); err != nil {
 		return nil, err
