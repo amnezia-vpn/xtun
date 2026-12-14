@@ -180,14 +180,16 @@ namespace libxtun
             return LIBXTUN_OK;
         }
 
-        auto rc = applyLocked(m_dispatcher.profile());
+        const std::string step = std::string("attach ") + proxy->name();
+        auto rc = applyLocked(m_dispatcher.profile(), step);
         if (rc == LIBXTUN_OK) {
             return LIBXTUN_OK;
         }
 
         m_dispatcher.detach(proxy);
-        if (m_dispatcher.empty() || applyLocked(m_dispatcher.profile()) != LIBXTUN_OK) {
-            teardownLocked();
+        if (m_dispatcher.empty()
+            || applyLocked(m_dispatcher.profile(), step + ": restore the previous proxies") != LIBXTUN_OK) {
+            teardownLocked(step);
         }
 
         return rc;
@@ -200,18 +202,20 @@ namespace libxtun
         if (!m_dispatcher.detach(proxy)) {
             return;
         }
-        if (m_dispatcher.empty() || applyLocked(m_dispatcher.profile()) != LIBXTUN_OK) {
-            teardownLocked();
+        const std::string step = std::string("detach ") + proxy->name();
+        if (m_dispatcher.empty() || applyLocked(m_dispatcher.profile(), step) != LIBXTUN_OK) {
+            teardownLocked(step);
         }
     }
 
-    int Tunnel::applyLocked(const ProxyProfile &profile)
+    int Tunnel::applyLocked(const ProxyProfile &profile, const std::string &step)
     {
         // Every failure below restores the old routes and KillSwitch rules,
         // then removes the temporary block of all apps.
-        const auto failed = [this](int error) -> int {
+        const auto failed = [this, &step](int error) -> int {
             if (m_splitTunnel) {
                 if (const auto unblockError = m_splitTunnel->setTrafficBlocked(false); unblockError != LIBXTUN_OK) {
+                    m_log.error(failure(step + ": unblock all apps", unblockError));
                     return unblockError;
                 }
             }
@@ -223,9 +227,11 @@ namespace libxtun
             // Otherwise excluded apps could briefly go through the new VPN routes.
             // If this fails, everything stays blocked: the driver state is unknown.
             if (const auto error = m_splitTunnel->deactivate(); error != LIBXTUN_OK) {
+                m_log.error(failure(step + ": remove old app exclusions", error));
                 return error;
             }
             if (const auto error = m_splitTunnel->setTrafficBlocked(true); error != LIBXTUN_OK) {
+                m_log.error(failure(step + ": block all apps", error));
                 return error;
             }
         }
@@ -241,6 +247,7 @@ namespace libxtun
         if (m_killswitch != nullptr) {
             if (auto rc = m_killswitch->protect(profile.includeRoutes, profile.excludeRoutes, resolvers);
                 rc != LIBXTUN_OK) {
+                m_log.error(failure(step + ": killswitch", rc));
                 return failed(rc);
             }
         }
@@ -250,10 +257,12 @@ namespace libxtun
             if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
                 auto dev = createTunDevice(m_log);
                 if (auto err = dev->adoptFd(fd)) {
+                    m_log.error(failure(step + ": open TUN from the TUN factory", err));
                     return failed(err);
                 }
                 m_device = std::move(dev);
             } else {
+                m_log.error(failure(step + ": TUN factory", LIBXTUN_ERR_DEVICE_CREATE));
                 return failed(LIBXTUN_ERR_DEVICE_CREATE);
             }
             if (m_device->up()) {
@@ -263,12 +272,14 @@ namespace libxtun
 
         if (m_router != nullptr) {
             if (auto rc = m_router->setProxyRoutes(profile.includeRoutes, profile.excludeRoutes); rc != LIBXTUN_OK) {
+                m_log.error(failure(step + ": routes", LIBXTUN_ERR_SYSTEM));
                 return failed(LIBXTUN_ERR_SYSTEM);
             }
         }
 
         if (m_dns != nullptr) {
             if (m_dns->apply(resolvers) != LIBXTUN_OK) {
+                m_log.error(failure(step + ": DNS", LIBXTUN_ERR_DNS));
                 return failed(LIBXTUN_ERR_DNS);
             }
         }
@@ -276,11 +287,13 @@ namespace libxtun
         if (m_splitTunnel) {
             // On success the driver is engaged and the temporary block is removed.
             if (const auto error = m_splitTunnel->activate(m_device->ifIndex()); error != LIBXTUN_OK) {
+                m_log.error(failure(step + ": app exclusions", error));
                 return failed(error);
             }
         }
 
         if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
+            m_log.error(failure(step + ": set MTU " + std::to_string(mtu), LIBXTUN_ERR_SYSTEM));
             return failed(LIBXTUN_ERR_SYSTEM);
         }
 
@@ -290,11 +303,21 @@ namespace libxtun
             m_dispatcher.event(ProxyEvent::Up);
         }
 
+        m_log.info(step + ": VPN now uses " + std::to_string(profile.includeRoutes.size()) + " include, "
+                   + std::to_string(profile.excludeRoutes.size()) + " exclude routes, "
+                   + std::to_string(resolvers.size()) + " DNS, MTU " + std::to_string(mtu));
         return LIBXTUN_OK;
     }
 
-    void Tunnel::teardownLocked()
+    void Tunnel::teardownLocked(const std::string &step)
     {
+        if (m_dispatcher.empty()) {
+            m_log.info(step + ": no proxies left");
+        } else {
+            m_log.error(step
+                        + ": cannot apply the remaining proxies; "
+                          "all proxies stay down until the next attach or detach");
+        }
         m_dispatcher.event(ProxyEvent::Down);
         m_tornDown = true;
         // Remove the exclusions first. deactivate() blocks all apps until the VPN settings are removed,
@@ -302,6 +325,10 @@ namespace libxtun
         libxtun_error splitError = LIBXTUN_OK;
         if (m_splitTunnel) {
             splitError = m_splitTunnel->deactivate();
+            if (splitError != LIBXTUN_OK) {
+                m_log.warning(failure(step + ": remove VPN settings: app exclusions", splitError)
+                              + "; all apps stay blocked");
+            }
         }
         if (m_router != nullptr) {
             m_router->clearProxyRoutes();
@@ -310,13 +337,19 @@ namespace libxtun
             m_dns->revert();
         }
         if (m_killswitch != nullptr) {
-            m_killswitch->protect({}, {}, {});
+            if (const auto error = m_killswitch->protect({}, {}, {}); error != LIBXTUN_OK) {
+                m_log.warning(failure(step + ": remove VPN settings: killswitch", error)
+                              + "; the killswitch may keep blocking traffic");
+            }
         }
         // The VPN settings are removed: allow traffic again.
         // If the driver was not reset, its state is unknown: keep everything blocked.
         // This method returns no error, so the block stays until the next attach or free.
         if (m_splitTunnel && splitError == LIBXTUN_OK) {
-            m_splitTunnel->setTrafficBlocked(false);
+            if (const auto error = m_splitTunnel->setTrafficBlocked(false); error != LIBXTUN_OK) {
+                m_log.warning(failure(step + ": remove VPN settings: unblock all apps", error)
+                              + "; all apps stay blocked");
+            }
         }
     }
 
