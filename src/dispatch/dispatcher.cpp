@@ -41,7 +41,8 @@ namespace libxtun::dispatch
         }
     }
 
-    Dispatcher::Dispatcher(TunnelIo &io) : m_io(io)
+    Dispatcher::Dispatcher(TunnelIo &io)
+        : m_io(io), m_conntrack(m_io, [this](std::span<const std::byte> pkt) { return pickIo(pkt); })
     {
         m_classifiers.push_back(std::make_unique<IpClassifier>());
     }
@@ -117,6 +118,7 @@ namespace libxtun::dispatch
                 classifier->del(entry.io.get());
             }
         }
+        m_conntrack.detachIo(entry.io.get());
         proxy->event(ProxyEvent::Down);
         proxy->attachIo(nullptr);
     }
@@ -230,6 +232,7 @@ namespace libxtun::dispatch
 
     InjectionIo *Dispatcher::pickIo(std::span<const std::byte> pkt) const
     {
+        std::unique_lock table(m_tableMutex);
         for (const auto &classifier : m_classifiers) {
             if (auto *io = classifier->classify(pkt)) {
                 return io;
@@ -238,7 +241,7 @@ namespace libxtun::dispatch
         return nullptr;
     }
 
-    void Dispatcher::pump() const
+    void Dispatcher::pump()
     {
         std::vector<std::byte> buf;
 
@@ -256,10 +259,7 @@ namespace libxtun::dispatch
                 if (n == READ_WAKE) {
                     break;
                 }
-                std::unique_lock table(m_tableMutex);
-                if (const auto io = pickIo(std::span(buf).first(n))) {
-                    io->inject(buf, n);
-                }
+                m_conntrack.fromTun(buf, n);
             }
         }
     }

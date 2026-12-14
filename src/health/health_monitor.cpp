@@ -1,6 +1,6 @@
 #include "health_monitor.h"
 #include "health/probe.h"
-#include "health/scheduler.h"
+#include "util/scheduler.h"
 #include "xtun.h"
 #include <chrono>
 #include <cstdint>
@@ -9,18 +9,23 @@
 
 namespace libxtun::health
 {
+    namespace
+    {
+        constexpr int DEFAULT_JITTER_PERCENT = 8;
+    }
+
     HealthMonitor::HealthMonitor(Activity activity, Probe &probe, HealthListener &listener, HealthIoOptions opts)
         : m_activity(activity),
           m_probe(probe),
           m_listener(listener),
           m_opts(opts),
-          m_ownedScheduler(std::make_unique<ThreadedScheduler>()),
+          m_ownedScheduler(std::make_unique<util::ThreadedScheduler>(DEFAULT_JITTER_PERCENT)),
           m_scheduler(*m_ownedScheduler)
     {
     }
 
     HealthMonitor::HealthMonitor(Activity activity, Probe &probe, HealthListener &listener, HealthIoOptions opts,
-                                 Scheduler &scheduler)
+                                 util::Scheduler &scheduler)
         : m_activity(activity),
           m_probe(probe),
           m_listener(listener),

@@ -37,6 +37,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/cmake/version.cmake)
 project(xtun VERSION ${XTUN_VERSION_BASE})
 
 add_library(${PROJECT_NAME}
+    ${CMAKE_CURRENT_LIST_DIR}/src/dispatch/conntrack.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/dispatch/dispatcher.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/dispatch/ip_classifier.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/error.cpp
@@ -45,16 +46,17 @@ add_library(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/health/health_io.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/health/health_monitor.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/health/icmp_probe.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/src/health/scheduler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/io/awaiting_io.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/io/injection_io.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/io/remapping_io.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/net/checksum.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/net/flow_key.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/net/ip.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/awg.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/awg_conf.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/xray.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/util/scheduler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/platform.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proxy.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/tunnel.cpp
