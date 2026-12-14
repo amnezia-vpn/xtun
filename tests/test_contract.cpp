@@ -27,6 +27,18 @@ TEST(ContractTunnel, NewRejectsOutOfRangeKillswitch)
     libxtun_tunnel_free(&tun);
 }
 
+TEST(ContractTunnel, LogsUnparsableDns)
+{
+    libxtun::test::Logger log;
+    libxtun::test::TunOpts opts;
+    opts.dns({ "dns.google" }).log(log);
+
+    libxtun_tunnel tun {};
+    EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_ERR_INVALID_ARGS);
+    EXPECT_TRUE(log.has(LIBXTUN_LOG_ERROR, "dns.google"));
+    libxtun_tunnel_free(&tun);
+}
+
 TEST(ContractTunnel, NewRejectsExcludedAppsItCannotUse)
 {
     const char *const excludedApps[] = { "C:\\xtun-missing-dir\\app.exe", nullptr };
