@@ -242,6 +242,12 @@ namespace libxtun::test
             m_splitServiceName = serviceName;
             return *this;
         }
+        TunOpts &log(Logger &logger)
+        {
+            m_opts.loghandler = Logger::tunnelLog;
+            m_opts.loghandler_priv = &logger;
+            return *this;
+        }
 
         const libxtun_tunnel_opts &get()
         {

@@ -61,6 +61,27 @@ TEST_F(TunnelTestOpts, AttachesProxy)
     EXPECT_EQ(tunnel->attachProxy(&proxy), 0);
 }
 
+TEST_F(TunnelTestOpts, LogSummarizesRoutes)
+{
+    test::Logger log;
+    test::TunOpts opts;
+    opts.log(log);
+
+    std::vector<std::string> routes;
+    for (int i = 0; i < 100; ++i) {
+        routes.push_back("198.18." + std::to_string(i) + ".0/24");
+    }
+    ProxyProfile profile;
+    profile.routes = prefixes(routes);
+    test::MemProxy proxy(ClientCallbacks {}, profile);
+
+    auto res = Tunnel::fromOpts(opts.get());
+    ASSERT_TRUE(res) << "Tunnel::fromOpts failed with " << res.error() << " error code";
+    ASSERT_EQ(res.value()->attachProxy(&proxy), LIBXTUN_OK);
+
+    EXPECT_TRUE(log.has(LIBXTUN_LOG_INFO, "100 include"));
+}
+
 TEST_F(TunnelTestOpts, OwnRouteUpdatesDoNotRestartProxy)
 {
 #ifdef __linux__
@@ -227,7 +248,8 @@ protected:
                     m_calls.back().name = tun->second;
                     return tun->first.release();
                 },
-                { test::guaranteed(net::IpPrefix::parse("10.0.0.1/32")) }, {});
+                { test::guaranteed(net::IpPrefix::parse("10.0.0.1/32")) }, {},
+                TunnelLog(test::Logger::tunnelLog, &m_log));
         ASSERT_TRUE(res) << "Tunnel::fromTunfactory failed with " << res.error() << " error code";
         m_tunnel = std::move(res).value();
     }
@@ -251,6 +273,7 @@ protected:
     test::MemProxy m_proxyB { ClientCallbacks {},
                          { .routes = prefixes({ "192.168.0.0/16" }), .dnsServers = addresses({ "192.168.0.53" }), .mtu = 1300 } };
     test::MemProxy m_proxyC { ClientCallbacks {}, { .routes = prefixes({ "172.16.0.0/12" }) } };
+    test::Logger m_log;
     std::unique_ptr<Tunnel> m_tunnel;
 };
 
@@ -282,6 +305,8 @@ TEST_F(TunnelRollbackTunfactory, FailedRestoreBringsProxiesBackOnNextAttach)
     m_failCond = [](const ProxyProfile &) { return true; };
     EXPECT_EQ(m_tunnel->attachProxy(&m_proxyB), LIBXTUN_ERR_DEVICE_CREATE);
     EXPECT_EQ(lastEvent(m_proxyA), ProxyEvent::Down) << "A is not down after the failed restore";
+    EXPECT_TRUE(m_log.has(LIBXTUN_LOG_ERROR, "cannot apply the remaining proxies"))
+            << "the failed restore was not reported";
 
     m_failCond = nullptr;
     ASSERT_EQ(m_tunnel->attachProxy(&m_proxyC), LIBXTUN_OK);
