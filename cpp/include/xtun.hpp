@@ -172,7 +172,15 @@ namespace xtun
     {
     public:
         Tunnel(Tunnel &&) noexcept = default;
-        Tunnel &operator=(Tunnel &&) noexcept = default;
+        Tunnel &operator=(Tunnel &&other) noexcept
+        {
+            if (this != &other) {
+                m_inner.reset();
+                m_logCb = std::move(other.m_logCb);
+                m_inner = std::move(other.m_inner);
+            }
+            return *this;
+        }
 
         int attachProxy(Proxy &proxy)
         {
@@ -190,6 +198,8 @@ namespace xtun
         friend class TunnelBuilder;
 
     private:
+        using LogCb = std::function<void(int, std::string)>;
+
         struct TunnelCloser
         {
             void operator()(libxtun_tunnel *inner) const noexcept
@@ -201,9 +211,11 @@ namespace xtun
             }
         };
 
-        Tunnel(std::unique_ptr<libxtun_tunnel, TunnelCloser> inner) : m_inner(std::move(inner))
+        Tunnel(std::unique_ptr<LogCb> logCb, std::unique_ptr<libxtun_tunnel, TunnelCloser> inner)
+            : m_logCb(std::move(logCb)), m_inner(std::move(inner))
         {
         }
+        std::unique_ptr<LogCb> m_logCb;
         std::unique_ptr<libxtun_tunnel, TunnelCloser> m_inner;
     };
 
@@ -253,10 +265,28 @@ namespace xtun
             return *this;
         }
 
+        TunnelBuilder &withLogHandler(std::function<void(int, std::string)> cb)
+        {
+            m_logHandlerCb = std::move(cb);
+            return *this;
+        }
+
         std::variant<Tunnel, int> build()
         {
             libxtun_tunnel_opts opts {};
             opts.size = sizeof(libxtun_tunnel_opts);
+
+            std::unique_ptr<decltype(m_logHandlerCb)> logCb = nullptr;
+            if (m_logHandlerCb) {
+                logCb.reset(new std::function(m_logHandlerCb));
+                opts.loghandler_priv = logCb.get();
+                opts.loghandler = +[](int level, const char *message, void *priv) {
+                    auto *fn = reinterpret_cast<decltype(&m_logHandlerCb)>(priv);
+                    if (message != nullptr) {
+                        (*fn)(level, std::string(message));
+                    }
+                };
+            }
 
             std::unique_ptr<libxtun_tunnel, Tunnel::TunnelCloser> inner(new libxtun_tunnel());
 
@@ -281,10 +311,11 @@ namespace xtun
                 return res;
             }
 
-            return Tunnel { std::move(inner) };
+            return Tunnel { std::move(logCb), std::move(inner) };
         }
 
     private:
+        std::function<void(int, std::string)> m_logHandlerCb;
         std::vector<std::string> m_dns;
         std::vector<std::string> m_dnsExceptions;
         std::vector<std::string> m_ifaceAddrs;
