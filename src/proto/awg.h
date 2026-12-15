@@ -5,13 +5,17 @@
 
 #include "awg_conf.h"
 #include "health/health_io.h"
+#include "health/health_monitor.h"
 #include "health/probe.h"
 #include "io/remapping_io.h"
 #include "net/ip.h"
+#include "tunnel_io.h"
 #include "util/result.h"
+#include "xtun.h"
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace libxtun
 {
@@ -20,7 +24,7 @@ namespace libxtun
         class Awg final : public Proxy, public health::HealthListener
         {
         public:
-            static ResultXtun<std::unique_ptr<Awg>> create(const std::string &str, ClientCallbacks callbacks);
+            static ResultXtun<std::unique_ptr<Awg>> create(const std::string &str, ProxyInit init);
             ~Awg() override;
 
             void event(ProxyEvent ev) override;
@@ -37,10 +41,10 @@ namespace libxtun
             }
 
         protected:
-            ProxyProfile buildProfile() const override;
+            static ProxyProfile profileOf(const awg::Config &conf);
 
         private:
-            Awg(ClientCallbacks callbacks, awg::Config conf);
+            Awg(ProxyInit init, awg::Config conf);
 
             awg::Config m_conf;
             void *m_handle = nullptr;

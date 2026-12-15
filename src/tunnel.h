@@ -22,7 +22,7 @@
 
 namespace libxtun
 {
-    class Tunnel : public TunnelIo, public TunDeviceListener, public RouterListener
+    class Tunnel : public TunnelIo, public TunDeviceListener, public RouterListener, private ProxyProfileListener
     {
     public:
         using TunfactoryFunc = std::function<int(const std::vector<net::IpAddress> &, const std::vector<net::IpPrefix> &,
@@ -42,6 +42,8 @@ namespace libxtun
 
         ~Tunnel();
 
+        // Do not call attachProxy()/detachProxy() from Proxy callbacks: the caller may already hold
+        // the mutex these methods need, causing a deadlock. Do not destroy the tunnel here either.
         int attachProxy(Proxy *proxy);
         void detachProxy(Proxy *proxy);
         void networkChanged();
@@ -50,7 +52,7 @@ namespace libxtun
 
         int read(std::span<std::byte> buf) override;
         int write(std::span<const std::byte> packet) override;
-        void protectSocket(int fd) override;
+        libxtun_error protectSocket(int fd) override;
         void wake() override;
         void halt() override;
         int mtu() const override;
@@ -82,6 +84,9 @@ namespace libxtun
         std::unique_ptr<AppSplitTunnel> m_splitTunnel;
         std::unique_ptr<Killswitch> m_killswitch;
 
+        // Keeps attach, detach and event delivery from using a proxy at the same time.
+        std::mutex m_proxyLifecycleMutex;
+        // Protects m_proxy, m_started and route application against concurrent notifications.
         std::mutex m_mutex;
         bool m_started = false;
         TunfactoryFunc m_tunfactory;

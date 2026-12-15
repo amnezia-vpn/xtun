@@ -15,10 +15,9 @@ namespace libxtun::proto
     class Xray : public Proxy, public health::HealthListener
     {
     public:
-        static ResultXtun<std::unique_ptr<Xray>> create(const std::string &str, ClientCallbacks callbacks);
+        static ResultXtun<std::unique_ptr<Xray>> create(const std::string &str, ProxyInit init);
         ~Xray();
 
-        ProxyProfile buildProfile() const override;
         void event(ProxyEvent ev) override;
         void attachIo(TunnelIo *io) override;
         void onStatusChange(libxtun_status status) override;
@@ -29,7 +28,7 @@ namespace libxtun::proto
         }
 
     private:
-        Xray(ClientCallbacks callbacks);
+        Xray(ProxyInit init);
         void *m_handle = nullptr;
         std::unique_ptr<health::Probe> m_probe;
         std::unique_ptr<health::HealthMonitor> m_health;

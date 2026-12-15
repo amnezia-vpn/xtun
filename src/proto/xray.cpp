@@ -24,7 +24,12 @@ namespace
 
 namespace libxtun::proto
 {
-    Xray::Xray(ClientCallbacks callbacks) : Proxy(callbacks)
+    Xray::Xray(ProxyInit init)
+        : Proxy(std::move(init),
+                ProxyProfile { {
+                        net::IpPrefix(net::IpAddress::fromV4(in_addr {}), 0),
+                        net::IpPrefix(net::IpAddress::fromV6(in6_addr {}), 0),
+                } })
     {
     }
 
@@ -38,9 +43,9 @@ namespace libxtun::proto
         m_handle = nullptr;
     }
 
-    ResultXtun<std::unique_ptr<Xray>> Xray::create(const std::string &str, ClientCallbacks callbacks)
+    ResultXtun<std::unique_ptr<Xray>> Xray::create(const std::string &str, ProxyInit init)
     {
-        auto xray = std::unique_ptr<Xray>(new Xray(std::move(callbacks)));
+        auto xray = std::unique_ptr<Xray>(new Xray(std::move(init)));
         Proxy *proxy = xray.get();
 
         xray->m_handle = goxtun_xray_new(Proxy::cTunRead, Proxy::cTunWrite, Proxy::cTunMtu, proxy, Proxy::cEmitLog,
@@ -49,14 +54,6 @@ namespace libxtun::proto
             return fail(LIBXTUN_ERR_SYSTEM);
         }
         return xray;
-    }
-
-    ProxyProfile Xray::buildProfile() const
-    {
-        return ProxyProfile { {
-                net::IpPrefix(net::IpAddress::fromV4(in_addr {}), 0),
-                net::IpPrefix(net::IpAddress::fromV6(in6_addr {}), 0),
-        } };
     }
 
     void Xray::event(ProxyEvent ev)

@@ -8,6 +8,7 @@
 #include "net/ip.h"
 #include "proxy.h"
 #include "tunnel_io.h"
+#include "util/result.h"
 #include "xtun.h"
 
 #include <algorithm>
@@ -17,6 +18,8 @@
 
 #include <memory>
 #include <ranges>
+#include <string>
+#include <utility>
 
 #if defined(_WIN32)
     #include <winsock2.h>
@@ -54,7 +57,7 @@ namespace libxtun::proto
         }
     }
 
-    Awg::Awg(ClientCallbacks callbacks, awg::Config conf) : Proxy(callbacks), m_conf(std::move(conf))
+    Awg::Awg(ProxyInit init, awg::Config conf) : Proxy(init, profileOf(conf)), m_conf(conf)
     {
         const auto &v = m_conf.iface().address;
         m_ifaceAddress.reserve(v.size());
@@ -72,13 +75,13 @@ namespace libxtun::proto
         m_handle = nullptr;
     }
 
-    ResultXtun<std::unique_ptr<Awg>> Awg::create(const std::string &str, ClientCallbacks callbacks)
+    ResultXtun<std::unique_ptr<Awg>> Awg::create(const std::string &str, ProxyInit init)
     {
         auto res = awg::Config::fromConf(str);
         if (!res)
             return fail(res.error());
 
-        auto awg = std::unique_ptr<Awg>(new Awg(callbacks, std::move(res).value()));
+        auto awg = std::unique_ptr<Awg>(new Awg(std::move(init), std::move(res).value()));
         Proxy *proxy = awg.get();
 
         void *handle = goxtun_awg_new(Proxy::cTunRead, Proxy::cTunWrite, Proxy::cTunMtu, proxy, Proxy::cEmitLog,
@@ -168,9 +171,9 @@ namespace libxtun::proto
         }
     }
 
-    ProxyProfile Awg::buildProfile() const
+    ProxyProfile Awg::profileOf(const awg::Config &conf)
     {
-        const awg::Config::Interface &iface = m_conf.iface();
+        const awg::Config::Interface &iface = conf.iface();
 
         ProxyProfile out;
         for (const auto &peer : iface.peers) {

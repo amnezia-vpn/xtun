@@ -111,8 +111,6 @@ namespace libxtun
 
     int Tunnel::attachProxy(Proxy *proxy)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-
         if (proxy == nullptr) {
             return LIBXTUN_ERR_INVALID_ARGS;
         }
@@ -158,8 +156,8 @@ namespace libxtun
             }
         }
 
-        if (m_proxy) {
-            detachProxyLocked(m_proxy);
+        if (auto rc = proxy->setProfileListener(*this); rc != LIBXTUN_OK) {
+            return rc;
         }
 
         if (m_tunfactory) {
@@ -226,12 +224,11 @@ namespace libxtun
 
         proxy->attachIo(this);
         proxy->event(m_device->up() ? ProxyEvent::Up : ProxyEvent::Down);
-        m_proxy = proxy;
 
         return LIBXTUN_OK;
     }
 
-    void Tunnel::detachProxy(Proxy *proxy)
+    libxtun_error Tunnel::onProfileChanged(Proxy &source, const ProxyProfile &snapshot)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         if (proxy == nullptr || m_proxy != proxy) {
@@ -261,12 +258,48 @@ namespace libxtun
         if (m_splitTunnel && splitError == LIBXTUN_OK) {
             m_splitTunnel->setTrafficBlocked(false);
         }
+        return applyProxyProfile(snapshot);
     }
 
-    void Tunnel::detachProxyLocked(Proxy *proxy)
+    libxtun_error Tunnel::applyProxyProfile(const ProxyProfile &profile)
     {
-        if (proxy == nullptr || m_proxy != proxy) {
-            return;
+        if (m_router == nullptr) {
+            return LIBXTUN_ERR_UNSUPPORTED;
+        }
+        std::vector<std::string> routes;
+        routes.reserve(profile.routes.size());
+        for (const auto &route : profile.routes) {
+            routes.push_back(route.toString());
+        }
+        if (m_killswitch != nullptr) {
+            if (auto rc = m_killswitch->protect(profile.routes); rc != LIBXTUN_OK) {
+                return rc;
+            }
+        }
+        if (auto rc = m_router->clearProxyRoutes(); rc != LIBXTUN_OK) {
+            return rc;
+        }
+        return m_router->setProxyRoutes(routes);
+    }
+
+    libxtun_error Tunnel::detachProxy(Proxy *proxy)
+    {
+        if (proxy == nullptr) {
+            return LIBXTUN_ERR_INVALID_ARGS;
+        }
+        std::lock_guard<std::mutex> lifecycleLock(m_proxyLifecycleMutex);
+        return detachProxyLocked(proxy);
+    }
+
+    libxtun_error Tunnel::detachProxyLocked(Proxy *proxy)
+    {
+        Proxy *detached;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            if (m_proxy != nullptr && proxy != nullptr && m_proxy != proxy) {
+                return LIBXTUN_OK;
+            }
+            detached = std::exchange(m_proxy, nullptr);
         }
 
         // FIXME: this abstraction make sense for ONE to MANY model
@@ -294,8 +327,13 @@ namespace libxtun
 
     void Tunnel::emit(Event ev)
     {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        if (m_proxy == nullptr) {
+        std::lock_guard<std::mutex> lifecycleLock(m_proxyLifecycleMutex);
+        Proxy *proxy;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            proxy = m_proxy;
+        }
+        if (proxy == nullptr) {
             return;
         }
 
@@ -320,11 +358,12 @@ namespace libxtun
         return m_device->write(packet);
     }
 
-    void Tunnel::protectSocket(int fd)
+    libxtun_error Tunnel::protectSocket(int fd)
     {
         if (m_router != nullptr) {
-            m_router->protectSocket(fd);
+            return m_router->protectSocket(fd);
         }
+        return LIBXTUN_ERR_UNSUPPORTED;
     }
 
     void Tunnel::wake()
@@ -344,7 +383,7 @@ namespace libxtun
 
     std::vector<net::IpPrefix> Tunnel::addresses()
     {
-        return m_addrs;
+        return m_router != nullptr ? m_router->addresses() : std::vector<net::IpPrefix> {};
     }
 
     void Tunnel::onLinkStateChanged(bool up)
@@ -482,7 +521,7 @@ void libxtun_tunnel_detach_proxy(struct libxtun_tunnel *tun, struct libxtun_prox
     }
 
     auto *obj = reinterpret_cast<libxtun::Tunnel *>(tun->handle);
-    obj->detachProxy(reinterpret_cast<libxtun::Proxy *>(proxy->handle));
+    (void)obj->detachProxy(reinterpret_cast<libxtun::Proxy *>(proxy->handle));
 }
 
 void libxtun_tunnel_network_changed(struct libxtun_tunnel *tun)

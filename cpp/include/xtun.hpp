@@ -44,6 +44,11 @@ namespace xtun
             return *this;
         }
 
+        ~Proxy()
+        {
+            m_inner.reset();
+        }
+
         friend class Tunnel;
         friend class ProxyBuilder;
 

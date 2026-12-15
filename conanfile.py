@@ -32,6 +32,8 @@ class Xtun(ConanFile):
         self.version = version
 
     def requirements(self):
+        self.requires("openvpn3/3.11.7")
+        self.requires("zlib/1.3.2")
         if self.options.bundle_wintun and self.settings.os == "Windows":
             # revision is used here to clarify the latest version to use; that's because of frequent recipes update
             # FIXME: remove this one on next upgrade
