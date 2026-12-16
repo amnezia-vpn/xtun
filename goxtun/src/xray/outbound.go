@@ -87,7 +87,7 @@ func newOwnedOutbound(ctx context.Context, config *OwnerOutboundConfig) (*ownedO
 
 	var dnsConfig *vlessoutbound.Config
 
-	if cfg, ok := innerConfig.(*vlessoutbound.Config); runtime.GOOS == "ios" && ok {
+	if cfg, ok := innerConfig.(*vlessoutbound.Config); ok && (runtime.GOOS == "ios" || runtime.GOOS == "darwin") {
 		var account vless.Account
 		if err := proto.Unmarshal(cfg.GetVnext().GetUser().GetAccount().GetValue(), &account); err != nil {
 			return nil, err
