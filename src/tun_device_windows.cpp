@@ -1,4 +1,5 @@
 #include "tun_device_windows.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <cstring>

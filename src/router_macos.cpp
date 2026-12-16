@@ -1,4 +1,5 @@
 #include "router_macos.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <cerrno>

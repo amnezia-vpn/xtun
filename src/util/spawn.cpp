@@ -1,5 +1,5 @@
 #include "spawn.h"
-#include "tunnel_log.h"
+#include "util/os_error.h"
 #include "util/pipe.h"
 #include "util/result.h"
 #include "xtun.h"

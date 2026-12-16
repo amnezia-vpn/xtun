@@ -1,4 +1,5 @@
 #include "router_windows.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <winsock2.h>
