@@ -1,4 +1,5 @@
 #include "split_tunnel_windows_data.h"
+#include "util/os_error.h"
 
 #include <tlhelp32.h>
 

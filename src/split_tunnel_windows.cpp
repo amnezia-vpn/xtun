@@ -1,5 +1,6 @@
 #include "split_tunnel_windows.h"
 #include "net/uplink_windows.h"
+#include "util/os_error.h"
 
 #include <winioctl.h>
 #include <winsvc.h>

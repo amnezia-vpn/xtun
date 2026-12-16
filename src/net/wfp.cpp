@@ -1,5 +1,6 @@
 
 #include "wfp.h"
+#include "util/os_error.h"
 #include "util/result.h"
 #include "xtun.h"
 

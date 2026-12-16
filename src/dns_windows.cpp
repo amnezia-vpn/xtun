@@ -1,5 +1,6 @@
 #include "dns_windows.h"
 #include "net/ip.h"
+#include "util/os_error.h"
 #include "util/process.h"
 #include "util/result.h"
 #include "xtun.h"
