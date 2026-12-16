@@ -53,7 +53,7 @@
 namespace libxtun
 {
 
-    std::unique_ptr<Router> Router::create(RouterListener &listener, const TunnelLog &log)
+    std::unique_ptr<Router> Router::create(RouterListener &listener, const Log &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         return std::make_unique<LinuxRouter>(listener, log);
@@ -67,7 +67,7 @@ namespace libxtun
 #endif
     }
 
-    std::unique_ptr<Dns> Dns::create(int ifIndex, const std::string &ifName, const TunnelLog &log)
+    std::unique_ptr<Dns> Dns::create(int ifIndex, const std::string &ifName, const Log &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)ifName;
@@ -86,7 +86,7 @@ namespace libxtun
 #endif
     }
 
-    std::unique_ptr<TunDevice> createTunDevice(const TunnelLog &log)
+    std::unique_ptr<TunDevice> createTunDevice(const Log &log)
     {
 #if defined(_WIN32)
         return std::make_unique<WindowsTunDevice>(log);
@@ -99,7 +99,7 @@ namespace libxtun
 
     std::unique_ptr<Killswitch> Killswitch::create(libxtun_killswitch_mode mode, int macosGroup,
                                                    std::vector<net::IpAddress> dnsExceptions, bool splitTunnel,
-                                                   const TunnelLog &log)
+                                                   const Log &log)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)macosGroup;
@@ -122,7 +122,7 @@ namespace libxtun
     }
 
     ResultXtun<std::unique_ptr<AppSplitTunnel>> AppSplitTunnel::create(const char *const *apps, const char *serviceName,
-                                                                       const TunnelLog &log)
+                                                                       const Log &log)
     {
         if (apps == nullptr || *apps == nullptr) {
             return std::unique_ptr<AppSplitTunnel>();

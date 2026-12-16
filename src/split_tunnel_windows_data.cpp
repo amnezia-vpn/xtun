@@ -81,7 +81,7 @@ namespace libxtun::split
         return result;
     }
 
-    ResultXtun<std::wstring> executablePath(std::string_view text, const TunnelLog &log)
+    ResultXtun<std::wstring> executablePath(std::string_view text, const Log &log)
     {
         const auto rejected = [&log, text](libxtun_error error, const std::string &reason) {
             log.error("app split: excluded app \"" + std::string(text) + "\" " + reason);
@@ -163,7 +163,7 @@ namespace libxtun::split
         return nativePath;
     }
 
-    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const TunnelLog &log)
+    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log)
     {
         std::vector<std::wstring> result;
         if (paths == nullptr) {
@@ -289,7 +289,7 @@ namespace libxtun::split
         return buffer;
     }
 
-    ResultXtun<std::vector<Process>> snapshotProcesses(const TunnelLog &log)
+    ResultXtun<std::vector<Process>> snapshotProcesses(const Log &log)
     {
         FILETIME started {};
         ::GetSystemTimePreciseAsFileTime(&started);

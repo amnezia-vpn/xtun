@@ -1,7 +1,7 @@
 #ifndef LIBXTUN_NET_WFP_H
 #define LIBXTUN_NET_WFP_H
 
-#include "tunnel_log.h"
+#include "log.h"
 #include "util/noncopyable.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -63,10 +63,10 @@ namespace libxtun::wfp
         private:
             HANDLE m_engine = nullptr;
             libxtun_error m_status = LIBXTUN_OK;
-            const TunnelLog m_log;
+            const Log m_log;
         };
 
-        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config, const TunnelLog &log = {});
+        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config, const Log &log = {});
 
         libxtun_error addProvider() noexcept;
         libxtun_error addSublayer() noexcept;
@@ -79,7 +79,7 @@ namespace libxtun::wfp
         libxtun_error cleanup();
 
     private:
-        WfpEngine(const WfpConfig config, const TunnelLog &log) : m_config(config), m_log(log)
+        WfpEngine(const WfpConfig config, const Log &log) : m_config(config), m_log(log)
         {
         }
 
@@ -88,7 +88,7 @@ namespace libxtun::wfp
 
         HANDLE m_engine = nullptr;
         WfpConfig m_config;
-        const TunnelLog m_log;
+        const Log m_log;
     };
 }
 #endif

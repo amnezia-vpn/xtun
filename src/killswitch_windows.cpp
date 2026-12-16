@@ -23,7 +23,7 @@ namespace libxtun
         constexpr UINT16 DNS_PORT = 53;
         constexpr UINT16 DNS_TLS_PORT = 853;
 
-        libxtun_error cleanupWfp(const TunnelLog &log)
+        libxtun_error cleanupWfp(const Log &log)
         {
             // Old HARD KillSwitch filters may remain in either sublayer.
             // Do cleanup in both the regular (false) and driver (true) sublayers

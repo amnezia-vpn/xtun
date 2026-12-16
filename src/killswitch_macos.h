@@ -19,7 +19,7 @@ namespace libxtun
     {
     public:
         MacosKillswitch(libxtun_killswitch_mode mode, int group, std::vector<net::IpAddress> dnsExceptions,
-                        const TunnelLog &log) noexcept
+                        const Log &log) noexcept
             : Killswitch(mode, std::move(dnsExceptions)), m_group(group), m_log(log)
         {
         }
@@ -34,7 +34,7 @@ namespace libxtun
 
     private:
         int m_group = -1;
-        const TunnelLog m_log;
+        const Log m_log;
         std::uint64_t m_pfToken = 0;
     };
 }

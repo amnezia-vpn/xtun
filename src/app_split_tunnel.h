@@ -1,7 +1,7 @@
 #ifndef LIBXTUN_APP_SPLIT_TUNNEL_H
 #define LIBXTUN_APP_SPLIT_TUNNEL_H
 
-#include "tunnel_log.h"
+#include "log.h"
 #include "util/noncopyable.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -21,7 +21,7 @@ namespace libxtun
         virtual libxtun_error setTrafficBlocked(bool blocked) = 0;
 
         static ResultXtun<std::unique_ptr<AppSplitTunnel>> create(const char *const *apps, const char *serviceName,
-                                                                  const TunnelLog &log = {});
+                                                                  const Log &log = {});
     };
 }
 

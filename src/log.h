@@ -1,5 +1,5 @@
-#ifndef LIBXTUN_TUNNEL_LOG_H
-#define LIBXTUN_TUNNEL_LOG_H
+#ifndef LIBXTUN_LOG_H
+#define LIBXTUN_LOG_H
 
 #include "xtun.h"
 
@@ -7,13 +7,13 @@
 
 namespace libxtun
 {
-    class TunnelLog
+    class Log
     {
     public:
         using Handler = void (*)(int level, const char *message, void *priv);
 
-        TunnelLog() = default;
-        TunnelLog(Handler handler, void *priv) : m_handler(handler), m_priv(priv)
+        Log() = default;
+        Log(Handler handler, void *priv) : m_handler(handler), m_priv(priv)
         {
         }
 
@@ -45,4 +45,4 @@ namespace libxtun
     };
 }
 
-#endif // LIBXTUN_TUNNEL_LOG_H
+#endif // LIBXTUN_LOG_H

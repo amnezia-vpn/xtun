@@ -47,7 +47,7 @@ namespace libxtun
         }
     }
 
-    std::unique_ptr<MacosDns> MacosDns::open(const std::string &ifName, const TunnelLog &log)
+    std::unique_ptr<MacosDns> MacosDns::open(const std::string &ifName, const Log &log)
     {
         CfRef<SCDynamicStoreRef> store(SCDynamicStoreCreate(kCFAllocatorDefault, CFSTR("xtun"), nullptr, nullptr));
         if (!store) {
