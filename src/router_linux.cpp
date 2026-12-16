@@ -1,6 +1,7 @@
 #include "router_linux.h"
 
 #include "fwmark.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <cerrno>

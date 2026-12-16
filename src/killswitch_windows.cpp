@@ -1,6 +1,7 @@
 #include "killswitch_windows.h"
 #include "net/wfp.h"
 #include "split_tunnel_windows.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <ifdef.h>

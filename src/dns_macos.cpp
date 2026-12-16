@@ -1,5 +1,6 @@
 #include "dns_macos.h"
 #include "net/ip.h"
+#include "util/os_error.h"
 #include "util/spawn.h"
 #include "xtun.h"
 

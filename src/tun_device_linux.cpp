@@ -1,4 +1,5 @@
 #include "tun_device_linux.h"
+#include "util/os_error.h"
 #include "util/scoped_fd.h"
 #include "xtun.h"
 

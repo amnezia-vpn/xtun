@@ -1,5 +1,6 @@
 #include "dns_linux.h"
 #include "net/ip.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <systemd/sd-bus.h>
