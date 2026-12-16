@@ -25,11 +25,6 @@ namespace libxtun
     {
         constexpr int MIN_IPV6_MTU = 1280;
 
-        std::string failure(const std::string &step, int error)
-        {
-            return step + " failed: " + libxtun_strerror(error);
-        }
-
         // Same as cinterop::parseListT, but logs the item that cannot be parsed
         template<typename T>
         ResultXtun<std::vector<T>> parseList(const Log &log, const char *field, const char *const *list)
@@ -38,7 +33,7 @@ namespace libxtun
             for (std::size_t i = 0; list != nullptr && list[i] != nullptr; ++i) {
                 auto item = T::parse(list[i]);
                 if (!item) {
-                    log.error(std::string(field) + "[" + std::to_string(i) + "] \"" + list[i] + "\" is invalid");
+                    log.error(field, "[", i, "] \"", list[i], "\" is invalid");
                     return fail(LIBXTUN_ERR_INVALID_ARGS);
                 }
                 out.push_back(std::move(*item));
@@ -98,7 +93,7 @@ namespace libxtun
         }
         auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name, log);
         if (!appSplitTunnel) {
-            log.error(failure("create: app split", appSplitTunnel.error()));
+            log.error("create: app split failed: ", libxtun_strerror(appSplitTunnel.error()));
             return fail(appSplitTunnel.error());
         }
 
@@ -117,7 +112,7 @@ namespace libxtun
         auto &killswitch = tun->m_killswitch;
 
         if (auto rc = dev->open(); rc != LIBXTUN_OK) {
-            log.error(failure("create: open TUN", rc));
+            log.error("create: open TUN failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
         if (opts.mtu > 0) {
@@ -130,19 +125,19 @@ namespace libxtun
         tun->emit(dev->up() ? ProxyEvent::Up : ProxyEvent::Down);
 
         if (auto rc = router->configureInterface(dev->name(), dev->ifIndex(), tun->m_addrs); rc != LIBXTUN_OK) {
-            log.error(failure("create: configure interface", rc));
+            log.error("create: configure interface failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
 
         if (auto rc = killswitch->update(dev->ifIndex(), dev->name())) {
-            log.error(failure("create: killswitch", rc));
+            log.error("create: killswitch failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
 
         tun->m_dns = Dns::create(dev->ifIndex(), dev->name(), log);
 
-        log.info("tunnel created: " + dev->name() + ", ifindex " + std::to_string(dev->ifIndex()) + ", MTU "
-                 + std::to_string(tun->m_defaultMtu) + ", killswitch " + killswitchModeName(opts.killswitch_mode));
+        log.info("tunnel created: ", dev->name(), ", ifindex ", dev->ifIndex(), ", MTU ", tun->m_defaultMtu,
+                 ", killswitch ", killswitchModeName(opts.killswitch_mode));
         return tun;
     }
 
@@ -215,7 +210,7 @@ namespace libxtun
         const auto failed = [this, &step](int error) -> int {
             if (m_splitTunnel) {
                 if (const auto unblockError = m_splitTunnel->setTrafficBlocked(false); unblockError != LIBXTUN_OK) {
-                    m_log.error(failure(step + ": unblock all apps", unblockError));
+                    m_log.error(step, ": unblock all apps failed: ", libxtun_strerror(unblockError));
                     return unblockError;
                 }
             }
@@ -227,11 +222,11 @@ namespace libxtun
             // Otherwise excluded apps could briefly go through the new VPN routes.
             // If this fails, everything stays blocked: the driver state is unknown.
             if (const auto error = m_splitTunnel->deactivate(); error != LIBXTUN_OK) {
-                m_log.error(failure(step + ": remove old app exclusions", error));
+                m_log.error(step, ": remove old app exclusions failed: ", libxtun_strerror(error));
                 return error;
             }
             if (const auto error = m_splitTunnel->setTrafficBlocked(true); error != LIBXTUN_OK) {
-                m_log.error(failure(step + ": block all apps", error));
+                m_log.error(step, ": block all apps failed: ", libxtun_strerror(error));
                 return error;
             }
         }
@@ -247,7 +242,7 @@ namespace libxtun
         if (m_killswitch != nullptr) {
             if (auto rc = m_killswitch->protect(profile.includeRoutes, profile.excludeRoutes, resolvers);
                 rc != LIBXTUN_OK) {
-                m_log.error(failure(step + ": killswitch", rc));
+                m_log.error(step, ": killswitch failed: ", libxtun_strerror(rc));
                 return failed(rc);
             }
         }
@@ -257,12 +252,12 @@ namespace libxtun
             if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
                 auto dev = createTunDevice(m_log);
                 if (auto err = dev->adoptFd(fd)) {
-                    m_log.error(failure(step + ": open TUN from the TUN factory", err));
+                    m_log.error(step, ": open TUN from the TUN factory failed: ", libxtun_strerror(err));
                     return failed(err);
                 }
                 m_device = std::move(dev);
             } else {
-                m_log.error(failure(step + ": TUN factory", LIBXTUN_ERR_DEVICE_CREATE));
+                m_log.error(step, ": TUN factory failed: ", libxtun_strerror(LIBXTUN_ERR_DEVICE_CREATE));
                 return failed(LIBXTUN_ERR_DEVICE_CREATE);
             }
             if (m_device->up()) {
@@ -272,14 +267,14 @@ namespace libxtun
 
         if (m_router != nullptr) {
             if (auto rc = m_router->setProxyRoutes(profile.includeRoutes, profile.excludeRoutes); rc != LIBXTUN_OK) {
-                m_log.error(failure(step + ": routes", LIBXTUN_ERR_SYSTEM));
+                m_log.error(step, ": routes failed: ", libxtun_strerror(LIBXTUN_ERR_SYSTEM));
                 return failed(LIBXTUN_ERR_SYSTEM);
             }
         }
 
         if (m_dns != nullptr) {
             if (m_dns->apply(resolvers) != LIBXTUN_OK) {
-                m_log.error(failure(step + ": DNS", LIBXTUN_ERR_DNS));
+                m_log.error(step, ": DNS failed: ", libxtun_strerror(LIBXTUN_ERR_DNS));
                 return failed(LIBXTUN_ERR_DNS);
             }
         }
@@ -287,13 +282,13 @@ namespace libxtun
         if (m_splitTunnel) {
             // On success the driver is engaged and the temporary block is removed.
             if (const auto error = m_splitTunnel->activate(m_device->ifIndex()); error != LIBXTUN_OK) {
-                m_log.error(failure(step + ": app exclusions", error));
+                m_log.error(step, ": app exclusions failed: ", libxtun_strerror(error));
                 return failed(error);
             }
         }
 
         if (m_router != nullptr && m_router->setMtu(mtu) != LIBXTUN_OK) {
-            m_log.error(failure(step + ": set MTU " + std::to_string(mtu), LIBXTUN_ERR_SYSTEM));
+            m_log.error(step, ": set MTU ", mtu, " failed: ", libxtun_strerror(LIBXTUN_ERR_SYSTEM));
             return failed(LIBXTUN_ERR_SYSTEM);
         }
 
@@ -303,20 +298,19 @@ namespace libxtun
             m_dispatcher.event(ProxyEvent::Up);
         }
 
-        m_log.info(step + ": VPN now uses " + std::to_string(profile.includeRoutes.size()) + " include, "
-                   + std::to_string(profile.excludeRoutes.size()) + " exclude routes, "
-                   + std::to_string(resolvers.size()) + " DNS, MTU " + std::to_string(mtu));
+        m_log.info(step, ": VPN now uses ", profile.includeRoutes.size(), " include, ", profile.excludeRoutes.size(),
+                   " exclude routes, ", resolvers.size(), " DNS, MTU ", mtu);
         return LIBXTUN_OK;
     }
 
     void Tunnel::teardownLocked(const std::string &step)
     {
         if (m_dispatcher.empty()) {
-            m_log.info(step + ": no proxies left");
+            m_log.info(step, ": no proxies left");
         } else {
-            m_log.error(step
-                        + ": cannot apply the remaining proxies; "
-                          "all proxies stay down until the next attach or detach");
+            m_log.error(step,
+                        ": cannot apply the remaining proxies; "
+                        "all proxies stay down until the next attach or detach");
         }
         m_dispatcher.event(ProxyEvent::Down);
         m_tornDown = true;
@@ -326,8 +320,8 @@ namespace libxtun
         if (m_splitTunnel) {
             splitError = m_splitTunnel->deactivate();
             if (splitError != LIBXTUN_OK) {
-                m_log.warning(failure(step + ": remove VPN settings: app exclusions", splitError)
-                              + "; all apps stay blocked");
+                m_log.warning(step, ": remove VPN settings: app exclusions failed: ", libxtun_strerror(splitError),
+                              "; all apps stay blocked");
             }
         }
         if (m_router != nullptr) {
@@ -338,8 +332,8 @@ namespace libxtun
         }
         if (m_killswitch != nullptr) {
             if (const auto error = m_killswitch->protect({}, {}, {}); error != LIBXTUN_OK) {
-                m_log.warning(failure(step + ": remove VPN settings: killswitch", error)
-                              + "; the killswitch may keep blocking traffic");
+                m_log.warning(step, ": remove VPN settings: killswitch failed: ", libxtun_strerror(error),
+                              "; the killswitch may keep blocking traffic");
             }
         }
         // The VPN settings are removed: allow traffic again.
@@ -347,8 +341,8 @@ namespace libxtun
         // This method returns no error, so the block stays until the next attach or free.
         if (m_splitTunnel && splitError == LIBXTUN_OK) {
             if (const auto error = m_splitTunnel->setTrafficBlocked(false); error != LIBXTUN_OK) {
-                m_log.warning(failure(step + ": remove VPN settings: unblock all apps", error)
-                              + "; all apps stay blocked");
+                m_log.warning(step, ": remove VPN settings: unblock all apps failed: ", libxtun_strerror(error),
+                              "; all apps stay blocked");
             }
         }
     }
@@ -410,7 +404,7 @@ namespace libxtun
 
     void Tunnel::onMtuChanged(int mtu)
     {
-        m_log.info("MTU changed to " + std::to_string(mtu));
+        m_log.info("MTU changed to ", mtu);
         emit(ProxyEvent::MtuUpdate);
     }
 
@@ -458,7 +452,7 @@ int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_o
 
     if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
         const libxtun::Log log(tunOpts.loghandler, tunOpts.loghandler_priv);
-        log.error("killswitch_mode " + std::to_string(static_cast<int>(tunOpts.killswitch_mode)) + " is invalid");
+        log.error("killswitch_mode ", static_cast<int>(tunOpts.killswitch_mode), " is invalid");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 

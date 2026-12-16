@@ -40,7 +40,7 @@ namespace libxtun
 
         m_adapter = createAdapter(L"xtun", L"WireGuard", nullptr);
         if (m_adapter == nullptr) {
-            m_log.error("TUN: cannot create the network adapter \"xtun\": " + osError(GetLastError()));
+            m_log.error("TUN: cannot create the network adapter \"xtun\": ", osError(GetLastError()));
             FreeLibrary(m_wintun);
             m_wintun = nullptr;
             return LIBXTUN_ERR_DEVICE_CREATE;
@@ -74,7 +74,7 @@ namespace libxtun
         WCHAR wname[256];
         if (MultiByteToWideChar(CP_UTF8, 0, name, -1, wname, 256) == 0) {
             const DWORD error = GetLastError();
-            m_log.error("TUN: adapter name \"" + std::string(name) + "\" is too long or invalid: " + osError(error));
+            m_log.error("TUN: adapter name \"", name, "\" is too long or invalid: ", osError(error));
             FreeLibrary(m_wintun);
             m_wintun = nullptr;
             return LIBXTUN_ERR_INVALID_ARGS;
@@ -83,7 +83,7 @@ namespace libxtun
         m_adapter = openAdapter(wname);
         if (m_adapter == nullptr) {
             const DWORD error = GetLastError();
-            m_log.error("TUN: cannot open the network adapter \"" + std::string(name) + "\": " + osError(error));
+            m_log.error("TUN: cannot open the network adapter \"", name, "\": ", osError(error));
             FreeLibrary(m_wintun);
             m_wintun = nullptr;
             return LIBXTUN_ERR_DEVICE_CREATE;
@@ -201,8 +201,8 @@ namespace libxtun
         if (const DWORD rc =
                     NotifyRouteChange2(AF_UNSPEC, &WindowsTunDevice::onRouteChangeCb, this, FALSE, &m_routeNotify);
             rc != NO_ERROR) {
-            m_log.warning("TUN: cannot watch route changes, switching to another network will not be handled: "
-                          + osError(rc));
+            m_log.warning("TUN: cannot watch route changes, switching to another network will not be handled: ",
+                          osError(rc));
         }
     }
 
@@ -242,7 +242,7 @@ namespace libxtun
         m_wintun = LoadLibraryExW(L"wintun.dll", nullptr,
                                   LOAD_LIBRARY_SEARCH_APPLICATION_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
         if (m_wintun == nullptr) {
-            m_log.error("TUN: cannot load wintun.dll from the program folder or System32: " + osError(GetLastError()));
+            m_log.error("TUN: cannot load wintun.dll from the program folder or System32: ", osError(GetLastError()));
             return LIBXTUN_ERR_DRIVER_UNAVAILABLE;
         }
 
@@ -282,8 +282,8 @@ namespace libxtun
         m_session = startSession(m_adapter, 0x800000); // 8 MiB ring
         if (m_session == nullptr) {
             const DWORD error = GetLastError();
-            m_log.error("TUN: cannot start sending and receiving packets on the network adapter \"" + m_name
-                        + "\": " + osError(error));
+            m_log.error("TUN: cannot start sending and receiving packets on the network adapter \"", m_name,
+                        "\": ", osError(error));
             m_closeAdapter(m_adapter);
             m_adapter = nullptr;
             FreeLibrary(m_wintun);
@@ -301,7 +301,7 @@ namespace libxtun
         m_getAdapterLuid(m_adapter, &luid);
         NET_IFINDEX ifindex = 0;
         if (const DWORD rc = ConvertInterfaceLuidToIndex(&luid, &ifindex); rc != NO_ERROR) {
-            m_log.error("TUN: cannot find the interface index of the network adapter \"" + m_name + "\": " + osError(rc));
+            m_log.error("TUN: cannot find the interface index of the network adapter \"", m_name, "\": ", osError(rc));
             return LIBXTUN_ERR_SYSTEM;
         }
         m_ifIndex = static_cast<int>(ifindex);

@@ -20,7 +20,7 @@ namespace libxtun::wfp
     {
         libxtun_error wfpFailure(const Log &log, const char *step, DWORD error)
         {
-            log.error(std::string("WFP: ") + step + " failed: " + osError(error));
+            log.error("WFP: ", step, " failed: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
 
