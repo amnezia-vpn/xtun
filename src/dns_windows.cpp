@@ -13,25 +13,26 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace libxtun
 {
     namespace
     {
-        bool netsh(const std::vector<std::string> &args, std::string &error)
+        ResultXtunText<std::monostate> netsh(const std::vector<std::string> &args)
         {
             const ResultXtun<int> result = process::run("netsh.exe", args);
             if (result && result.value() == 0) {
-                return true;
+                return std::monostate {};
             }
             std::string command = "netsh";
             for (const std::string &arg : args) {
                 command += " " + arg;
             }
-            error = result ? "\"" + command + "\" exited with code " + std::to_string(result.value())
-                           : "cannot start \"" + command + "\"";
-            return false;
+            return fail(LIBXTUN_ERR_DNS,
+                        result ? "\"" + command + "\" exited with code " + std::to_string(result.value())
+                               : "cannot start \"" + command + "\"");
         }
     }
 
@@ -63,9 +64,9 @@ namespace libxtun
             std::vector<net::IpAddress> servers;
             std::ranges::copy_if(resolvers, std::back_inserter(servers),
                                  [family](const net::IpAddress &resolver) { return resolver.family() == family; });
-            if (std::string error; !setNameServers(family, servers, error)) {
-                m_log.error(std::string("DNS: cannot set ") + (family == AF_INET6 ? "IPv6" : "IPv4")
-                            + " DNS servers to " + serverList(servers) + " on the TUN interface: " + error);
+            if (const auto result = setNameServers(family, servers); !result) {
+                m_log.error(std::string("DNS: cannot set ") + (family == AF_INET6 ? "IPv6" : "IPv4") + " DNS servers to "
+                            + serverList(servers) + " on the TUN interface: " + result.error().text);
                 revert();
                 return LIBXTUN_ERR_DNS;
             }
@@ -78,9 +79,9 @@ namespace libxtun
     {
         try {
             for (const int family : { AF_INET, AF_INET6 }) {
-                if (std::string error; !setNameServers(family, {}, error)) {
+                if (const auto result = setNameServers(family, {}); !result) {
                     m_log.warning(std::string("DNS: cannot remove ") + (family == AF_INET6 ? "IPv6" : "IPv4")
-                                  + " DNS servers from the TUN interface: " + error);
+                                  + " DNS servers from the TUN interface: " + result.error().text);
                 }
             }
         } catch (...) {
@@ -99,7 +100,7 @@ namespace libxtun
         ::FreeLibrary(dnsapi);
     }
 
-    bool WindowsDns::setNameServers(int family, const std::vector<net::IpAddress> &servers, std::string &error)
+    ResultXtunText<std::monostate> WindowsDns::setNameServers(int family, const std::vector<net::IpAddress> &servers)
     {
         if (m_setSettings != nullptr) {
             std::wstring list;
@@ -113,22 +114,25 @@ namespace libxtun
             settings.Flags = DNS_SETTING_NAMESERVER | (family == AF_INET6 ? DNS_SETTING_IPV6 : 0);
             settings.NameServer = list.data();
             if (const NETIO_STATUS rc = m_setSettings(m_guid, &settings); rc != NO_ERROR) {
-                error = "SetInterfaceDnsSettings returned " + osError(rc);
-                return false;
+                return fail(LIBXTUN_ERR_DNS, "SetInterfaceDnsSettings returned " + osError(rc));
             }
-            return true;
+            return std::monostate {};
         }
 
         const std::string protocol = family == AF_INET6 ? "ipv6" : "ipv4";
         const std::string name = "name=" + std::to_string(m_ifIndex);
-        if (!netsh({ "interface", protocol, "set", "dnsservers", name, "source=static", "address=none", "validate=no" },
-                   error)) {
-            return false;
+        if (auto result = netsh({ "interface", protocol, "set", "dnsservers", name, "source=static", "address=none",
+                                  "validate=no" });
+            !result) {
+            return result;
         }
-        return std::ranges::all_of(servers, [&](const net::IpAddress &server) {
-            return netsh(
-                    { "interface", protocol, "add", "dnsservers", name, "address=" + server.toString(), "validate=no" },
-                    error);
-        });
+        for (const net::IpAddress &server : servers) {
+            if (auto result = netsh({ "interface", protocol, "add", "dnsservers", name, "address=" + server.toString(),
+                                      "validate=no" });
+                !result) {
+                return result;
+            }
+        }
+        return std::monostate {};
     }
 }

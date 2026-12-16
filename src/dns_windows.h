@@ -2,6 +2,7 @@
 #define LIBXTUN_DNS_WINDOWS_H
 
 #include "dns.h"
+#include "util/result.h"
 #include "xtun.h"
 
 #include <winsock2.h>
@@ -10,7 +11,7 @@
 #include <netioapi.h>
 
 #include <memory>
-#include <string>
+#include <variant>
 
 namespace libxtun
 {
@@ -31,7 +32,7 @@ namespace libxtun
         void revertResolvers() noexcept override;
 
     private:
-        bool setNameServers(int family, const std::vector<net::IpAddress> &servers, std::string &error);
+        ResultXtunText<std::monostate> setNameServers(int family, const std::vector<net::IpAddress> &servers);
         void flushResolverCache();
 
         int m_ifIndex = 0;
