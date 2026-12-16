@@ -89,7 +89,7 @@ namespace libxtun
             }
         }
 
-        libxtun_error splitFailure(const TunnelLog &log, const std::string &step, DWORD error)
+        libxtun_error splitFailure(const Log &log, const std::string &step, DWORD error)
         {
             log.error("app split: " + step + " failed: " + osError(error));
             return splitError(error);
@@ -108,7 +108,7 @@ namespace libxtun
             }
         }
 
-        libxtun_error checkService(SC_HANDLE service, const std::string &serviceName, const TunnelLog &log)
+        libxtun_error checkService(SC_HANDLE service, const std::string &serviceName, const Log &log)
         {
             // QueryServiceConfigW needs at most 8 KiB.
             alignas(QUERY_SERVICE_CONFIGW) std::array<std::byte, 8192> buffer {};
@@ -144,7 +144,7 @@ namespace libxtun
     }
 
     ResultXtun<std::unique_ptr<WindowsSplitTunnel>>
-    WindowsSplitTunnel::open(std::vector<std::wstring> paths, const std::string &serviceName, const TunnelLog &log)
+    WindowsSplitTunnel::open(std::vector<std::wstring> paths, const std::string &serviceName, const Log &log)
     {
         const auto utf16ServiceName = split::utf16(serviceName);
         if (!utf16ServiceName) {

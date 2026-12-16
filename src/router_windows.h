@@ -11,7 +11,7 @@ namespace libxtun
     class WindowsRouter : public Router
     {
     public:
-        WindowsRouter(RouterListener &listener, const TunnelLog &log) : Router(listener), m_log(log)
+        WindowsRouter(RouterListener &listener, const Log &log) : Router(listener), m_log(log)
         {
         }
 
@@ -34,7 +34,7 @@ namespace libxtun
         libxtun_error updateRouteFor(const net::IpPrefix &prefix, bool add, const net::WindowsUplink *uplink = nullptr);
         libxtun_error updateUplinkRoutes(int family, const net::WindowsUplink &uplink, bool add);
 
-        const TunnelLog m_log;
+        const Log m_log;
         std::recursive_mutex m_mtx;
         unsigned long m_ifindex = 0; // NET_IFINDEX
         std::vector<net::IpPrefix> m_addresses;

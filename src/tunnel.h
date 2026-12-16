@@ -5,12 +5,12 @@
 #include "dispatch/dispatcher.h"
 #include "dns.h"
 #include "killswitch.h"
+#include "log.h"
 #include "net/ip.h"
 #include "proxy.h"
 #include "router.h"
 #include "tun_device.h"
 #include "tunnel_io.h"
-#include "tunnel_log.h"
 #include "util/result.h"
 #include "xtun.h"
 
@@ -33,8 +33,7 @@ namespace libxtun
         static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts);
         static ResultXtun<std::unique_ptr<Tunnel>> fromTunfactory(TunfactoryFunc tunfactory,
                                                                   std::vector<net::IpPrefix> ifaddrs,
-                                                                  std::vector<net::IpAddress> defaultDns,
-                                                                  TunnelLog log = {});
+                                                                  std::vector<net::IpAddress> defaultDns, Log log = {});
 
         ~Tunnel();
 
@@ -62,13 +61,13 @@ namespace libxtun
         void onUplinkChanged() override;
 
     private:
-        explicit Tunnel(TunnelLog log);
+        explicit Tunnel(Log log);
 
         void emit(ProxyEvent ev);
         int applyLocked(const ProxyProfile &profile, const std::string &step);
         void teardownLocked(const std::string &step);
 
-        const TunnelLog m_log;
+        const Log m_log;
         std::unique_ptr<TunDevice> m_device;
         std::unique_ptr<Router> m_router;
         std::unique_ptr<Dns> m_dns;

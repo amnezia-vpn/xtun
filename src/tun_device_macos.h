@@ -11,7 +11,7 @@ namespace libxtun
     class MacosTunDevice final : public TunDevice
     {
     public:
-        explicit MacosTunDevice(const TunnelLog &log) : m_log(log)
+        explicit MacosTunDevice(const Log &log) : m_log(log)
         {
         }
 
@@ -40,7 +40,7 @@ namespace libxtun
         void closeTun() noexcept;
         void monitorLoop() noexcept;
 
-        const TunnelLog m_log;
+        const Log m_log;
         int m_tunFd = -1;
         std::string m_name;
         int m_ifIndex = -1;

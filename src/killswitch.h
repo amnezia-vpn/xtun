@@ -1,8 +1,8 @@
 #ifndef LIBXTUN_KILLSWITCH_H
 #define LIBXTUN_KILLSWITCH_H
 
+#include "log.h"
 #include "net/ip.h"
-#include "tunnel_log.h"
 #include "util/noncopyable.h"
 #include "xtun.h"
 
@@ -25,7 +25,7 @@ namespace libxtun
 
         static std::unique_ptr<Killswitch> create(libxtun_killswitch_mode mode, int macosGroup = -1,
                                                   std::vector<net::IpAddress> dnsExceptions = {},
-                                                  bool splitTunnel = false, const TunnelLog &log = {});
+                                                  bool splitTunnel = false, const Log &log = {});
 
     protected:
         Killswitch(libxtun_killswitch_mode mode, std::vector<net::IpAddress> dnsExceptions) noexcept

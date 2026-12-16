@@ -37,7 +37,7 @@ namespace libxtun
         }
     }
 
-    std::unique_ptr<WindowsDns> WindowsDns::open(int ifIndex, const TunnelLog &log)
+    std::unique_ptr<WindowsDns> WindowsDns::open(int ifIndex, const Log &log)
     {
         if (ifIndex <= 0) {
             return nullptr;
