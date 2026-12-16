@@ -26,7 +26,7 @@ import (
 
 const maxDedicatedDNSPools = 8
 
-// legacyDNSMux multiplexes UDP/53 traffic on iOS for VLESS Vision over TCP with REALITY.
+// legacyDNSMux multiplexes UDP/53 traffic on iOS and macOS for VLESS Vision over TCP with REALITY.
 //
 // On older Xray servers, concurrent mux sessions can race when writing to a
 // shared VisionWriter. We leave the VLESS flow empty so the server uses its
