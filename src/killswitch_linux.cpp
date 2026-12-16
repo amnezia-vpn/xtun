@@ -75,8 +75,8 @@ namespace libxtun
             if (!iptables::run(family, { "-t", "filter", "-C", "OUTPUT", "-j", CHAIN })) {
                 if (const auto inserted = iptables::run(family, { "-t", "filter", "-I", "OUTPUT", "1", "-j", CHAIN });
                     !inserted) {
-                    m_log.error("killswitch: cannot send outgoing traffic through the " + std::string(CHAIN)
-                                + " chain: " + inserted.error().text);
+                    m_log.error("killswitch: cannot send outgoing traffic through the ", CHAIN,
+                                " chain: ", inserted.error().text);
                     remove();
                     return LIBXTUN_ERR_SYSTEM;
                 }
@@ -94,14 +94,14 @@ namespace libxtun
             if (const auto loaded =
                         iptables::restore(family, iptablesRules(family, m_ifName, prefixes, excludes, dnsServers));
                 !loaded) {
-                m_log.error(std::string("killswitch: cannot load ") + (family == AF_INET6 ? "IPv6" : "IPv4")
-                            + " firewall rules: " + loaded.error().text);
+                m_log.error("killswitch: cannot load ", family == AF_INET6 ? "IPv6" : "IPv4",
+                            " firewall rules: ", loaded.error().text);
                 if (family == AF_INET6) {
                     if (const auto restored = iptables::restore(
                                 AF_INET, iptablesRules(AF_INET, m_ifName, m_prefixes, m_excludes, m_dnsServers));
                         !restored) {
-                        m_log.warning("killswitch: cannot restore the previous IPv4 firewall rules: "
-                                      + restored.error().text);
+                        m_log.warning("killswitch: cannot restore the previous IPv4 firewall rules: ",
+                                      restored.error().text);
                     }
                 }
                 return loaded.error().code;

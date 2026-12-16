@@ -106,8 +106,7 @@ namespace libxtun
         NET_LUID luid {};
         if (const NETIO_STATUS rc = ::ConvertInterfaceIndexToLuid(static_cast<NET_IFINDEX>(ifIndex), &luid);
             rc != NO_ERROR) {
-            m_log.error("killswitch: cannot find the TUN interface (ifindex " + std::to_string(ifIndex)
-                        + "): " + osError(rc));
+            m_log.error("killswitch: cannot find the TUN interface (ifindex ", ifIndex, "): ", osError(rc));
             return LIBXTUN_ERR_INVALID_ARGS;
         }
 
@@ -329,14 +328,14 @@ namespace libxtun
         std::array<wchar_t, MAX_PATH> path {};
         if (::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())) == 0)
         {
-            m_log.error("killswitch: cannot read this program's path to allow its own traffic: "
-                        + osError(::GetLastError()));
+            m_log.error("killswitch: cannot read this program's path to allow its own traffic: ",
+                        osError(::GetLastError()));
             return LIBXTUN_ERR_SYSTEM;
         }
 
         FWP_BYTE_BLOB *rawAppId = nullptr;
         if (const DWORD result = ::FwpmGetAppIdFromFileName(path.data(), &rawAppId); result != ERROR_SUCCESS) {
-            m_log.error("killswitch: cannot get this program's AppID to allow its own traffic: " + osError(result));
+            m_log.error("killswitch: cannot get this program's AppID to allow its own traffic: ", osError(result));
             return LIBXTUN_ERR_SYSTEM;
         }
         const std::unique_ptr<FWP_BYTE_BLOB, wfp::FwpmMemoryDeleter> appId(rawAppId);

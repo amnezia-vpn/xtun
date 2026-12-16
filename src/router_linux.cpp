@@ -94,7 +94,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) {
-            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: " + osError(errno));
+            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -105,7 +105,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot set MTU " + std::to_string(mtu) + " on the TUN interface: " + osError(error));
+            m_log.error("interface: cannot set MTU ", mtu, " on the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -115,7 +115,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) {
-            m_log.error("interface: cannot open a socket to bring the TUN interface up: " + osError(errno));
+            m_log.error("interface: cannot open a socket to bring the TUN interface up: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -124,7 +124,7 @@ namespace libxtun
         if (::ioctl(fd, SIOCGIFFLAGS, &ifr) < 0) {
             const int error = errno;
             ::close(fd);
-            m_log.error("interface: cannot read flags of the TUN interface " + m_ifname + ": " + osError(error));
+            m_log.error("interface: cannot read flags of the TUN interface ", m_ifname, ": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
@@ -132,7 +132,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot bring the TUN interface " + m_ifname + " up: " + osError(error));
+            m_log.error("interface: cannot bring the TUN interface ", m_ifname, " up: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -165,11 +165,10 @@ namespace libxtun
         
         if (int rc = nlSend(&req.nlh); rc != 0) {
             if (add) {
-                m_log.error("interface: cannot add address " + prefix.toString()
-                            + " to the TUN interface: " + osError(-rc));
+                m_log.error("interface: cannot add address ", prefix.toString(), " to the TUN interface: ", osError(-rc));
             } else {
-                m_log.warning("interface: cannot remove address " + prefix.toString()
-                              + " from the TUN interface: " + osError(-rc));
+                m_log.warning("interface: cannot remove address ", prefix.toString(),
+                              " from the TUN interface: ", osError(-rc));
             }
             return LIBXTUN_ERR_SYSTEM;
         }
@@ -210,11 +209,11 @@ namespace libxtun
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
             if (add) {
-                m_log.error("route: cannot add route to " + prefix.toString()
-                            + " through the TUN interface: " + osError(-rc));
+                m_log.error("route: cannot add route to ", prefix.toString(),
+                            " through the TUN interface: ", osError(-rc));
             } else {
-                m_log.warning("route: cannot remove route to " + prefix.toString()
-                              + " through the TUN interface: " + osError(-rc));
+                m_log.warning("route: cannot remove route to ", prefix.toString(),
+                              " through the TUN interface: ", osError(-rc));
             }
             return LIBXTUN_ERR_SYSTEM;
         }
@@ -267,9 +266,8 @@ namespace libxtun
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
             if (add) {
-                m_log.error(std::string("route: cannot add ") + (family == AF_INET6 ? "IPv6" : "IPv4")
-                            + " routing rule with priority " + std::to_string(priority)
-                            + (dst != nullptr ? " for " + dst->toString() : "") + ": " + osError(-rc));
+                m_log.error("route: cannot add ", family == AF_INET6 ? "IPv6" : "IPv4", " routing rule with priority ",
+                            priority, dst != nullptr ? " for " + dst->toString() : "", ": ", osError(-rc));
             }
             return LIBXTUN_ERR_SYSTEM;
         }
@@ -383,7 +381,7 @@ namespace libxtun
     {
         unsigned mark = PROXY_FWMARK;
         if (::setsockopt(fd, SOL_SOCKET, SO_MARK, &mark, sizeof(mark)) != 0) {
-            m_log.warning("socket: cannot mark a proxy socket to send it outside the VPN: " + osError(errno));
+            m_log.warning("socket: cannot mark a proxy socket to send it outside the VPN: ", osError(errno));
         }
     }
 }

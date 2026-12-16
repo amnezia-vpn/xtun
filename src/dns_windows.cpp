@@ -49,8 +49,8 @@ namespace libxtun
             rc = ::ConvertInterfaceLuidToGuid(&luid, &guid);
         }
         if (rc != NO_ERROR) {
-            log.warning("DNS: cannot find the TUN interface (ifindex " + std::to_string(ifIndex)
-                        + "), DNS servers will not be set: " + osError(rc));
+            log.warning("DNS: cannot find the TUN interface (ifindex ", ifIndex,
+                        "), DNS servers will not be set: ", osError(rc));
             return nullptr;
         }
 
@@ -66,8 +66,8 @@ namespace libxtun
             std::ranges::copy_if(resolvers, std::back_inserter(servers),
                                  [family](const net::IpAddress &resolver) { return resolver.family() == family; });
             if (const auto result = setNameServers(family, servers); !result) {
-                m_log.error(std::string("DNS: cannot set ") + (family == AF_INET6 ? "IPv6" : "IPv4") + " DNS servers to "
-                            + serverList(servers) + " on the TUN interface: " + result.error().text);
+                m_log.error("DNS: cannot set ", family == AF_INET6 ? "IPv6" : "IPv4", " DNS servers to ",
+                            serverList(servers), " on the TUN interface: ", result.error().text);
                 revert();
                 return LIBXTUN_ERR_DNS;
             }
@@ -81,8 +81,8 @@ namespace libxtun
         try {
             for (const int family : { AF_INET, AF_INET6 }) {
                 if (const auto result = setNameServers(family, {}); !result) {
-                    m_log.warning(std::string("DNS: cannot remove ") + (family == AF_INET6 ? "IPv6" : "IPv4")
-                                  + " DNS servers from the TUN interface: " + result.error().text);
+                    m_log.warning("DNS: cannot remove ", family == AF_INET6 ? "IPv6" : "IPv4",
+                                  " DNS servers from the TUN interface: ", result.error().text);
                 }
             }
         } catch (...) {
