@@ -26,7 +26,7 @@ namespace libxtun
     {
         int fd = ::open("/dev/net/tun", O_RDWR | O_CLOEXEC);
         if (fd < 0) {
-            m_log.error("TUN: cannot open /dev/net/tun: " + osError(errno));
+            m_log.error("TUN: cannot open /dev/net/tun: ", osError(errno));
             return LIBXTUN_ERR_DRIVER_UNAVAILABLE;
         }
 
@@ -38,7 +38,7 @@ namespace libxtun
         if (::ioctl(fd, TUNSETIFF, &ifr) < 0) {
             const int error = errno;
             ::close(fd);
-            m_log.error("TUN: cannot create the TUN interface \"xtun\": " + osError(error));
+            m_log.error("TUN: cannot create the TUN interface \"xtun\": ", osError(error));
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
 
@@ -57,7 +57,7 @@ namespace libxtun
         struct ifreq ifr;
         std::memset(&ifr, 0, sizeof(ifr));
         if (::ioctl(fd, TUNGETIFF, &ifr) < 0) {
-            m_log.error("TUN: the fd from the TUN factory is not a TUN device: " + osError(errno));
+            m_log.error("TUN: the fd from the TUN factory is not a TUN device: ", osError(errno));
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
         if ((ifr.ifr_flags & IFF_TUN) == 0 || (ifr.ifr_flags & IFF_NO_PI) == 0) {
@@ -69,17 +69,17 @@ namespace libxtun
         ScopedFd sock(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0));
         if (sock.get() < 0) {
             const int error = errno;
-            m_log.error("TUN: cannot open a socket to read the state of the TUN interface \"" + m_name
-                        + "\": " + osError(error));
+            m_log.error("TUN: cannot open a socket to read the state of the TUN interface \"", m_name,
+                        "\": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         if (::ioctl(sock.get(), SIOCGIFFLAGS, &ifr) < 0) {
             const int error = errno;
-            m_log.error("TUN: cannot read the state of the TUN interface \"" + m_name + "\": " + osError(error));
+            m_log.error("TUN: cannot read the state of the TUN interface \"", m_name, "\": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         if ((ifr.ifr_flags & IFF_RUNNING) == 0) {
-            m_log.error("TUN: the TUN interface \"" + m_name + "\" from the TUN factory is not running");
+            m_log.error("TUN: the TUN interface \"", m_name, "\" from the TUN factory is not running");
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
         m_up = true;
@@ -249,7 +249,7 @@ namespace libxtun
 
         m_monitorFd = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
         if (m_monitorFd < 0) {
-            m_log.warning("TUN: cannot open a netlink socket to watch link state and MTU changes: " + osError(errno));
+            m_log.warning("TUN: cannot open a netlink socket to watch link state and MTU changes: ", osError(errno));
             m_listener = nullptr;
             return;
         }
@@ -259,7 +259,7 @@ namespace libxtun
         addr.nl_family = AF_NETLINK;
         addr.nl_groups = RTMGRP_LINK;
         if (::bind(m_monitorFd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0) {
-            m_log.warning("TUN: cannot subscribe to link state and MTU changes: " + osError(errno));
+            m_log.warning("TUN: cannot subscribe to link state and MTU changes: ", osError(errno));
             ::close(m_monitorFd);
             m_monitorFd = -1;
             m_listener = nullptr;
@@ -268,7 +268,7 @@ namespace libxtun
 
         m_monitorCancelFd = ::eventfd(0, EFD_CLOEXEC);
         if (m_monitorCancelFd < 0) {
-            m_log.warning("TUN: cannot create an event to stop watching link state and MTU changes: " + osError(errno));
+            m_log.warning("TUN: cannot create an event to stop watching link state and MTU changes: ", osError(errno));
             ::close(m_monitorFd);
             m_monitorFd = -1;
             m_listener = nullptr;
@@ -315,7 +315,7 @@ namespace libxtun
         int sock = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (sock < 0) {
             const int error = errno;
-            m_log.error("TUN: cannot open a socket to find the interface index of \"" + m_name + "\": " + osError(error));
+            m_log.error("TUN: cannot open a socket to find the interface index of \"", m_name, "\": ", osError(error));
             closeTun();
             return LIBXTUN_ERR_SYSTEM;
         }
@@ -325,7 +325,7 @@ namespace libxtun
         std::strncpy(ifr.ifr_name, m_name.c_str(), IFNAMSIZ - 1);
         if (::ioctl(sock, SIOCGIFINDEX, &ifr) < 0) {
             const int error = errno;
-            m_log.error("TUN: cannot find the interface index of \"" + m_name + "\": " + osError(error));
+            m_log.error("TUN: cannot find the interface index of \"", m_name, "\": ", osError(error));
             ::close(sock);
             closeTun();
             return LIBXTUN_ERR_SYSTEM;
@@ -335,7 +335,7 @@ namespace libxtun
 
         m_readCancelFd = ::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
         if (m_readCancelFd < 0) {
-            m_log.error("TUN: cannot prepare reading packets from the TUN interface: " + osError(errno));
+            m_log.error("TUN: cannot prepare reading packets from the TUN interface: ", osError(errno));
             closeTun();
             return LIBXTUN_ERR_SYSTEM;
         }

@@ -84,7 +84,7 @@ namespace libxtun::split
     ResultXtun<std::wstring> executablePath(std::string_view text, const Log &log)
     {
         const auto rejected = [&log, text](libxtun_error error, const std::string &reason) {
-            log.error("app split: excluded app \"" + std::string(text) + "\" " + reason);
+            log.error("app split: excluded app \"", text, "\" ", reason);
             return fail(error);
         };
 
@@ -171,7 +171,7 @@ namespace libxtun::split
         }
         for (size_t i = 0; paths[i] != nullptr; ++i) {
             if (i == MAX_ENTRIES) {
-                log.error("app split: excluded_apps has more than " + std::to_string(MAX_ENTRIES) + " items");
+                log.error("app split: excluded_apps has more than ", MAX_ENTRIES, " items");
                 return fail(LIBXTUN_ERR_INVALID_ARGS);
             }
             auto path = executablePath(paths[i], log);
@@ -296,14 +296,14 @@ namespace libxtun::split
 
         Handle snapshot { ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
         if (snapshot.get() == INVALID_HANDLE_VALUE) {
-            log.error("app split: cannot take a snapshot of running processes: " + osError(::GetLastError()));
+            log.error("app split: cannot take a snapshot of running processes: ", osError(::GetLastError()));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
 
         PROCESSENTRY32W entry {};
         entry.dwSize = sizeof(entry);
         if (!::Process32FirstW(snapshot.get(), &entry)) {
-            log.error("app split: cannot read the first process from the process snapshot: " + osError(::GetLastError()));
+            log.error("app split: cannot read the first process from the process snapshot: ", osError(::GetLastError()));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
 
@@ -315,7 +315,7 @@ namespace libxtun::split
                 continue;
             }
             if (processes.size() == MAX_ENTRIES) {
-                log.error("app split: more than " + std::to_string(MAX_ENTRIES) + " processes");
+                log.error("app split: more than ", MAX_ENTRIES, " processes");
                 return fail(LIBXTUN_ERR_SYSTEM);
             }
             Process process { entry.th32ProcessID, entry.th32ParentProcessID };
@@ -345,7 +345,7 @@ namespace libxtun::split
         } while (::Process32NextW(snapshot.get(), &entry));
 
         if (const DWORD error = ::GetLastError(); error != ERROR_NO_MORE_FILES) {
-            log.error("app split: cannot read the next process from the process snapshot: " + osError(error));
+            log.error("app split: cannot read the next process from the process snapshot: ", osError(error));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
         if (processes.empty()) {

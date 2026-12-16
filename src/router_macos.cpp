@@ -79,7 +79,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
-            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: " + osError(errno));
+            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -90,7 +90,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot set MTU " + std::to_string(mtu) + " on the TUN interface: " + osError(error));
+            m_log.error("interface: cannot set MTU ", mtu, " on the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -100,7 +100,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
-            m_log.error("interface: cannot open a socket to bring the TUN interface up: " + osError(errno));
+            m_log.error("interface: cannot open a socket to bring the TUN interface up: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -109,7 +109,7 @@ namespace libxtun
         if (::ioctl(fd, SIOCGIFFLAGS, &ifr) < 0) {
             const int error = errno;
             ::close(fd);
-            m_log.error("interface: cannot read flags of the TUN interface " + m_ifname + ": " + osError(error));
+            m_log.error("interface: cannot read flags of the TUN interface ", m_ifname, ": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
@@ -117,7 +117,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot bring the TUN interface " + m_ifname + " up: " + osError(error));
+            m_log.error("interface: cannot bring the TUN interface ", m_ifname, " up: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -138,8 +138,8 @@ namespace libxtun
         int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
             const int error = errno;
-            m_log.error("interface: cannot open an IPv4 socket to add address " + address
-                        + " to the TUN interface: " + osError(error));
+            m_log.error("interface: cannot open an IPv4 socket to add address ", address,
+                        " to the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifaliasreq ifra;
@@ -157,7 +157,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot add IPv4 address " + address + " to the TUN interface: " + osError(error));
+            m_log.error("interface: cannot add IPv4 address ", address, " to the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -169,8 +169,8 @@ namespace libxtun
         int fd = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
             const int error = errno;
-            m_log.error("interface: cannot open an IPv6 socket to add address " + address
-                        + " to the TUN interface: " + osError(error));
+            m_log.error("interface: cannot open an IPv6 socket to add address ", address,
+                        " to the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct in6_aliasreq ifra;
@@ -188,7 +188,7 @@ namespace libxtun
         const int error = errno;
         ::close(fd);
         if (rc < 0) {
-            m_log.error("interface: cannot add IPv6 address " + address + " to the TUN interface: " + osError(error));
+            m_log.error("interface: cannot add IPv6 address ", address, " to the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -476,8 +476,8 @@ namespace libxtun
         size_t need = 0;
         if (::sysctl(mib, 6, nullptr, &need, nullptr, 0) < 0) {
             const int error = errno;
-            m_log.warning(std::string("uplink: cannot read the size of the ") + (family == AF_INET ? "IPv4" : "IPv6")
-                          + " routing table, routes outside the VPN will not be added: " + osError(error));
+            m_log.warning("uplink: cannot read the size of the ", family == AF_INET ? "IPv4" : "IPv6",
+                          " routing table, routes outside the VPN will not be added: ", osError(error));
             return {};
         }
         if (need == 0) {
@@ -486,8 +486,8 @@ namespace libxtun
         std::vector<char> buf(need);
         if (::sysctl(mib, 6, buf.data(), &need, nullptr, 0) < 0) {
             const int error = errno;
-            m_log.warning(std::string("uplink: cannot read the ") + (family == AF_INET ? "IPv4" : "IPv6")
-                          + " routing table, routes outside the VPN will not be added: " + osError(error));
+            m_log.warning("uplink: cannot read the ", family == AF_INET ? "IPv4" : "IPv6",
+                          " routing table, routes outside the VPN will not be added: ", osError(error));
             return {};
         }
 
@@ -586,8 +586,8 @@ namespace libxtun
         const bool boundV4 = ::setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, sizeof(idx)) == 0;
         const int errorV4 = errno;
         if (!boundV6 && !boundV4) {
-            m_log.warning("socket: cannot bind a proxy socket to the internet interface (ifindex " + std::to_string(idx)
-                          + "): " + osError(errorV6) + " for IPv6, " + osError(errorV4) + " for IPv4");
+            m_log.warning("socket: cannot bind a proxy socket to the internet interface (ifindex ", idx,
+                          "): ", osError(errorV6), " for IPv6, ", osError(errorV4), " for IPv4");
         }
     }
 }
