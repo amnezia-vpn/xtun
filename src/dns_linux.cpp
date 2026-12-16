@@ -101,7 +101,7 @@ namespace libxtun
         }
     }
 
-    std::unique_ptr<LinuxDns> LinuxDns::open(int ifIndex, const TunnelLog &log)
+    std::unique_ptr<LinuxDns> LinuxDns::open(int ifIndex, const Log &log)
     {
         sd_bus *rawBus = nullptr;
         if (const int rc = sd_bus_open_system(&rawBus); rc < 0) {

@@ -248,8 +248,7 @@ protected:
                     m_calls.back().name = tun->second;
                     return tun->first.release();
                 },
-                { test::guaranteed(net::IpPrefix::parse("10.0.0.1/32")) }, {},
-                TunnelLog(test::Logger::tunnelLog, &m_log));
+                { test::guaranteed(net::IpPrefix::parse("10.0.0.1/32")) }, {}, Log(test::Logger::tunnelLog, &m_log));
         ASSERT_TRUE(res) << "Tunnel::fromTunfactory failed with " << res.error() << " error code";
         m_tunnel = std::move(res).value();
     }

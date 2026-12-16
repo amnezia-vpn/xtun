@@ -11,7 +11,7 @@ namespace libxtun
     class MacosRouter : public Router
     {
     public:
-        MacosRouter(RouterListener &listener, const TunnelLog &log) : Router(listener), m_log(log)
+        MacosRouter(RouterListener &listener, const Log &log) : Router(listener), m_log(log)
         {
         }
 
@@ -48,7 +48,7 @@ namespace libxtun
         libxtun_error updateUplinkRoutes(int family, const Uplink &uplink, bool add);
         Uplink getGatewayAndIface(int family);
 
-        const TunnelLog m_log;
+        const Log m_log;
         std::recursive_mutex m_mtx;
         int m_ifindex = -1;
         std::string m_ifname;

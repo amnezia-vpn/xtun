@@ -2,11 +2,11 @@
 #include "app_split_tunnel.h"
 #include "dns.h"
 #include "killswitch.h"
+#include "log.h"
 #include "net/ip.h"
 #include "proxy.h"
 #include "router.h"
 #include "tun_device.h"
-#include "tunnel_log.h"
 #include "util/cinterop.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -32,7 +32,7 @@ namespace libxtun
 
         // Same as cinterop::parseListT, but logs the item that cannot be parsed
         template<typename T>
-        ResultXtun<std::vector<T>> parseList(const TunnelLog &log, const char *field, const char *const *list)
+        ResultXtun<std::vector<T>> parseList(const Log &log, const char *field, const char *const *list)
         {
             std::vector<T> out;
             for (std::size_t i = 0; list != nullptr && list[i] != nullptr; ++i) {
@@ -57,7 +57,7 @@ namespace libxtun
         }
     }
 
-    Tunnel::Tunnel(TunnelLog log) : m_log(log), m_dispatcher(*this)
+    Tunnel::Tunnel(Log log) : m_log(log), m_dispatcher(*this)
     {
     }
 
@@ -82,7 +82,7 @@ namespace libxtun
 
     ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(const libxtun_tunnel_opts &opts)
     {
-        const TunnelLog log(opts.loghandler, opts.loghandler_priv);
+        const Log log(opts.loghandler, opts.loghandler_priv);
 
         auto dnsDefaults = parseList<net::IpAddress>(log, "dns", opts.dns);
         if (!dnsDefaults) {
@@ -148,7 +148,7 @@ namespace libxtun
 
     ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromTunfactory(Tunnel::TunfactoryFunc tunfactory,
                                                                std::vector<net::IpPrefix> ifaddrs,
-                                                               std::vector<net::IpAddress> defaultDns, TunnelLog log)
+                                                               std::vector<net::IpAddress> defaultDns, Log log)
     {
 #ifdef WIN32
         log.error("TUN factory is not supported on Windows");
@@ -457,7 +457,7 @@ int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_o
     const libxtun_tunnel_opts &tunOpts = copied.value();
 
     if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
-        const libxtun::TunnelLog log(tunOpts.loghandler, tunOpts.loghandler_priv);
+        const libxtun::Log log(tunOpts.loghandler, tunOpts.loghandler_priv);
         log.error("killswitch_mode " + std::to_string(static_cast<int>(tunOpts.killswitch_mode)) + " is invalid");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
@@ -484,7 +484,7 @@ int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, libxtun_tunfa
         return copied.error();
     }
     const libxtun_tunfactory &factory = copied.value();
-    const TunnelLog log(factory.loghandler, factory.loghandler_priv);
+    const Log log(factory.loghandler, factory.loghandler_priv);
     if (!factory.factory_func) {
         log.error("factory_func is NULL");
         return LIBXTUN_ERR_INVALID_ARGS;

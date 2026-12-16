@@ -18,7 +18,7 @@ namespace libxtun::wfp
 
     namespace
     {
-        libxtun_error wfpFailure(const TunnelLog &log, const char *step, DWORD error)
+        libxtun_error wfpFailure(const Log &log, const char *step, DWORD error)
         {
             log.error(std::string("WFP: ") + step + " failed: " + osError(error));
             return LIBXTUN_ERR_SYSTEM;
@@ -96,7 +96,7 @@ namespace libxtun::wfp
         }
     }
 
-    ResultXtun<std::unique_ptr<WfpEngine>> WfpEngine::open(const WfpConfig config, const TunnelLog &log)
+    ResultXtun<std::unique_ptr<WfpEngine>> WfpEngine::open(const WfpConfig config, const Log &log)
     {
         std::unique_ptr<WfpEngine> self(new WfpEngine(config, log));
         FWPM_SESSION session {};

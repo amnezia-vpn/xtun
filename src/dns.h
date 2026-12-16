@@ -1,8 +1,8 @@
 #ifndef LIBXTUN_DNS_H
 #define LIBXTUN_DNS_H
 
+#include "log.h"
 #include "net/ip.h"
-#include "tunnel_log.h"
 #include "util/noncopyable.h"
 #include "xtun.h"
 
@@ -20,7 +20,7 @@ namespace libxtun
         libxtun_error apply(const std::vector<net::IpAddress> &resolvers);
         void revert() noexcept;
 
-        static std::unique_ptr<Dns> create(int ifIndex, const std::string &ifName, const TunnelLog &log = {});
+        static std::unique_ptr<Dns> create(int ifIndex, const std::string &ifName, const Log &log = {});
 
     protected:
         virtual libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) = 0;

@@ -16,7 +16,7 @@ namespace libxtun
     class WindowsTunDevice final : public TunDevice
     {
     public:
-        explicit WindowsTunDevice(const TunnelLog &log) : m_log(log)
+        explicit WindowsTunDevice(const Log &log) : m_log(log)
         {
         }
 
@@ -49,7 +49,7 @@ namespace libxtun
 
         static void CALLBACK onRouteChangeCb(void *ctx, MIB_IPFORWARD_ROW2 *row, MIB_NOTIFICATION_TYPE type);
 
-        const TunnelLog m_log;
+        const Log m_log;
         HMODULE m_wintun = nullptr;
         WINTUN_ADAPTER_HANDLE m_adapter = nullptr;
         WINTUN_SESSION_HANDLE m_session = nullptr;
