@@ -393,7 +393,9 @@ class KillswitchSplitTunnel : public KillswitchProfile
 
 TEST_P(KillswitchSplitTunnel, Lifecycle)
 {
-    checkLifecycle(nullptr, SPLIT_TUNNEL_CASES[std::get<0>(GetParam())]);
+    const char *includes[] = { SPLIT_PREFIX.c_str(), nullptr };
+    const libxtun_proxy_opts splitRoutes { .size = sizeof(libxtun_proxy_opts), .includeRoutes = includes };
+    checkLifecycle(&splitRoutes, SPLIT_TUNNEL_CASES[std::get<0>(GetParam())]);
 }
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchSplitTunnel,
