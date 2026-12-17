@@ -75,10 +75,8 @@ namespace libxtun
         }
     }
 
-    ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(const libxtun_tunnel_opts &opts)
+    ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(const libxtun_tunnel_opts &opts, Log log)
     {
-        const Log log(opts.loghandler, opts.loghandler_priv);
-
         auto dnsDefaults = parseList<net::IpAddress>(log, "dns", opts.dns);
         if (!dnsDefaults) {
             return fail(dnsDefaults.error());
@@ -449,14 +447,14 @@ int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_o
         return copied.error();
     }
     const libxtun_tunnel_opts &tunOpts = copied.value();
+    const libxtun::Log log(tun->loghandler, tun->loghandler_priv);
 
     if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
-        const libxtun::Log log(tunOpts.loghandler, tunOpts.loghandler_priv);
         log.error("killswitch_mode ", static_cast<int>(tunOpts.killswitch_mode), " is invalid");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 
-    auto res = libxtun::Tunnel::fromOpts(tunOpts);
+    auto res = libxtun::Tunnel::fromOpts(tunOpts, log);
     if (!res) {
         return res.error();
     }
@@ -478,7 +476,7 @@ int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, libxtun_tunfa
         return copied.error();
     }
     const libxtun_tunfactory &factory = copied.value();
-    const Log log(factory.loghandler, factory.loghandler_priv);
+    const Log log(tun->loghandler, tun->loghandler_priv);
     if (!factory.factory_func) {
         log.error("factory_func is NULL");
         return LIBXTUN_ERR_INVALID_ARGS;
