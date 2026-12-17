@@ -23,6 +23,8 @@ jobs:
             umask 077
             echo '${{ secrets.TEST_SECRET_AWG_BASE64 }}' | base64 --decode > "tests/secrets/awg.conf"
             echo '${{ secrets.TEST_SECRET_AWG_B_BASE64 }}' | base64 --decode > "tests/secrets/awgB.conf"
+            echo '${{ secrets.TEST_SECRET_XRAY_BASE64 }}' | base64 --decode > "tests/secrets/xray.json"
+            echo '${{ secrets.TEST_SECRET_XRAY_B_BASE64 }}' | base64 --decode > "tests/secrets/xrayB.json"
         - name: Install conan
           run:  pip install conan
         - name: Load conan cache
