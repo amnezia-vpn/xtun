@@ -30,7 +30,7 @@ namespace libxtun
         using TunfactoryFunc = std::function<int(const std::vector<net::IpAddress> &, const std::vector<net::IpPrefix> &,
                                                  const std::vector<net::IpPrefix> &, int)>;
 
-        static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts);
+        static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts, Log log = {});
         static ResultXtun<std::unique_ptr<Tunnel>> fromTunfactory(TunfactoryFunc tunfactory,
                                                                   std::vector<net::IpPrefix> ifaddrs,
                                                                   std::vector<net::IpAddress> defaultDns, Log log = {});

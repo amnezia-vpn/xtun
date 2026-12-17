@@ -65,7 +65,6 @@ TEST_F(TunnelTestOpts, LogSummarizesRoutes)
 {
     test::Logger log;
     test::TunOpts opts;
-    opts.log(log);
 
     std::vector<std::string> routes;
     for (int i = 0; i < 100; ++i) {
@@ -75,7 +74,7 @@ TEST_F(TunnelTestOpts, LogSummarizesRoutes)
     profile.routes = prefixes(routes);
     test::MemProxy proxy(ClientCallbacks {}, profile);
 
-    auto res = Tunnel::fromOpts(opts.get());
+    auto res = Tunnel::fromOpts(opts.get(), Log(test::Logger::tunnelLog, &log));
     ASSERT_TRUE(res) << "Tunnel::fromOpts failed with " << res.error() << " error code";
     ASSERT_EQ(res.value()->attachProxy(&proxy), LIBXTUN_OK);
 

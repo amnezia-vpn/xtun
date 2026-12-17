@@ -25,11 +25,11 @@ struct FakeTunnel
 int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_opts *opts)
 {
     auto *instance = new FakeTunnel {};
-    instance->loghandler = opts->loghandler;
-    instance->loghandlerPriv = opts->loghandler_priv;
+    instance->loghandler = tun->loghandler;
+    instance->loghandlerPriv = tun->loghandler_priv;
     tun->handle = instance;
-    if (opts->loghandler != nullptr) {
-        opts->loghandler(LIBXTUN_LOG_INFO, "tunnel created", opts->loghandler_priv);
+    if (tun->loghandler != nullptr) {
+        tun->loghandler(LIBXTUN_LOG_INFO, "tunnel created", tun->loghandler_priv);
     }
     return 0;
 }
