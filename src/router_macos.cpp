@@ -20,6 +20,7 @@
 #include <sys/sysctl.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace
@@ -27,6 +28,7 @@ namespace
 
     const unsigned char DEFAULT_LOWER_HALF[16] = { 0x00 };
     const unsigned char DEFAULT_UPPER_HALF[16] = { 0x80 };
+    const unsigned char LINK_LOCAL[16] = { 0xfe, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x01 };
 
     // The space a route-message sockaddr occupies: its length rounded up to a 4-byte
     // boundary (a zero length still counts as one word), used to walk a dump.
@@ -88,29 +90,37 @@ namespace libxtun
 
     libxtun_error MacosRouter::addAddress(const net::IpPrefix &prefix)
     {
-        const auto octets = prefix.address().octets();
-
+        const auto *octets = reinterpret_cast<const unsigned char *>(prefix.address().octets().data());
         if (prefix.address().family() == AF_INET) {
-            int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
-            if (fd < 0) {
-                return LIBXTUN_ERR_SYSTEM;
-            }
-            struct ifaliasreq ifra;
-            std::memset(&ifra, 0, sizeof(ifra));
-            std::strncpy(ifra.ifra_name, m_ifname.c_str(), IFNAMSIZ - 1);
-            auto *addr = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_addr);
-            auto *dst = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_broadaddr);
-            auto *mask = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_mask);
-            addr->sin_family = dst->sin_family = mask->sin_family = AF_INET;
-            addr->sin_len = dst->sin_len = mask->sin_len = sizeof(struct sockaddr_in);
-            std::memcpy(&addr->sin_addr, octets.data(), 4);
-            std::memcpy(&dst->sin_addr, octets.data(), 4);
-            std::memset(&mask->sin_addr, 0xff, sizeof(mask->sin_addr));
-            int rc = ::ioctl(fd, SIOCAIFADDR, &ifra);
-            ::close(fd);
-            return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+            return addV4Address(octets);
         }
+        return addV6Address(octets);
+    }
 
+    libxtun_error MacosRouter::addV4Address(const unsigned char *octets)
+    {
+        int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
+        if (fd < 0) {
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        struct ifaliasreq ifra;
+        std::memset(&ifra, 0, sizeof(ifra));
+        std::strncpy(ifra.ifra_name, m_ifname.c_str(), IFNAMSIZ - 1);
+        auto *addr = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_addr);
+        auto *dst = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_broadaddr);
+        auto *mask = reinterpret_cast<struct sockaddr_in *>(&ifra.ifra_mask);
+        addr->sin_family = dst->sin_family = mask->sin_family = AF_INET;
+        addr->sin_len = dst->sin_len = mask->sin_len = sizeof(struct sockaddr_in);
+        std::memcpy(&addr->sin_addr, octets, 4);
+        std::memcpy(&dst->sin_addr, octets, 4);
+        std::memset(&mask->sin_addr, 0xff, sizeof(mask->sin_addr));
+        int rc = ::ioctl(fd, SIOCAIFADDR, &ifra);
+        ::close(fd);
+        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+    }
+
+    libxtun_error MacosRouter::addV6Address(const unsigned char *octets)
+    {
         int fd = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
             return LIBXTUN_ERR_SYSTEM;
@@ -120,7 +130,7 @@ namespace libxtun
         std::strncpy(ifra.ifra_name, m_ifname.c_str(), IFNAMSIZ - 1);
         ifra.ifra_addr.sin6_family = AF_INET6;
         ifra.ifra_addr.sin6_len = sizeof(struct sockaddr_in6);
-        std::memcpy(&ifra.ifra_addr.sin6_addr, octets.data(), 16);
+        std::memcpy(&ifra.ifra_addr.sin6_addr, octets, 16);
         ifra.ifra_prefixmask.sin6_family = AF_INET6;
         ifra.ifra_prefixmask.sin6_len = sizeof(struct sockaddr_in6);
         std::memset(&ifra.ifra_prefixmask.sin6_addr, 0xff, 16);
@@ -327,6 +337,12 @@ namespace libxtun
                                               const std::vector<net::IpPrefix> &excludes)
     {
         std::lock_guard<std::recursive_mutex> lock(m_mtx);
+        const auto isV6 = [](const net::IpPrefix &prefix) { return prefix.address().family() == AF_INET6; };
+        if (std::ranges::any_of(routes, isV6) && std::ranges::none_of(m_addresses, isV6)) {
+            if (libxtun_error err = addV6Address(LINK_LOCAL); err != LIBXTUN_OK) {
+                return err;
+            }
+        }
         for (const auto &route : routes) {
             const int family = route.address().family();
             if (route.isDefaultRoute()) {
