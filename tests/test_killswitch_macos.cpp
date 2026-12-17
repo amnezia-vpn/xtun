@@ -81,11 +81,15 @@ namespace libxtun::test
         }
 
         for (const std::string &profileRoute : routes) {
-            const std::vector<std::string> prefixes = profileRoute == "0.0.0.0/0"
-                    ? std::vector<std::string> { "0.0.0.0/1", "128.0.0.0/1" }
-                    : std::vector<std::string> { profileRoute };
+            std::vector<std::string> prefixes { profileRoute };
+            if (profileRoute == "0.0.0.0/0") {
+                prefixes = { "0.0.0.0/1", "128.0.0.0/1" };
+            } else if (profileRoute == "::/0") {
+                prefixes = { "::/1", "8000::/1" };
+            }
             for (const std::string &prefix : prefixes) {
-                if (!internal::route({ "-q", "-n", "delete", "-net", prefix, "-interface", tunnel })) {
+                const char *family = prefix.find(':') == std::string::npos ? "-inet" : "-inet6";
+                if (!internal::route({ "-q", "-n", "delete", family, "-net", prefix, "-interface", tunnel })) {
                     return false;
                 }
             }
