@@ -34,6 +34,14 @@ public final class XtunTunnel: @unchecked Sendable {
 
         let priv = Unmanaged.passUnretained(self).toOpaque()
 
+        raw.pointee.loghandler = { level, str, priv in
+            guard let str else { return }
+            Unmanaged<XtunTunnel>.fromOpaque(priv!)._withUnsafeGuaranteedRef {
+                $0.onLog?(LogLevel(level), String(cString: str))
+            }
+        }
+        raw.pointee.loghandler_priv = priv
+
         try withCStringArray(ifAddrs) { ifaddrsPtrs in
             try withCStringArray(dns) { dnsPtrs in
                 var tf = libxtun_tunfactory()
@@ -44,13 +52,6 @@ public final class XtunTunnel: @unchecked Sendable {
                         (try? $0.factory(stringArray(dns), stringArray(includeRoutes), stringArray(excludeRoutes), mtu)) ?? -1
                     }
                 }
-                tf.loghandler = { level, str, priv in
-                    guard let str else { return }
-                    Unmanaged<XtunTunnel>.fromOpaque(priv!)._withUnsafeGuaranteedRef {
-                        $0.onLog?(LogLevel(level), String(cString: str))
-                    }
-                }
-                tf.loghandler_priv = priv
                 tf.if_addrs = ifaddrsPtrs
                 tf.dns = dnsPtrs
                 try XtunError.check(libxtun_tunnel_new_from_tunfactory(raw, &tf))

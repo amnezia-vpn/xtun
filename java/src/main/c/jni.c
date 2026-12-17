@@ -504,7 +504,6 @@ struct libxtun_jtunnel
 {
     struct libxtun_tunnel tunnel;
     void *priv;
-    void *loghandler_priv;
 };
 
 JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env, jclass c, jobject tunfactoryHandle, jobjectArray jifaddrs, jobjectArray jdns, jobject logHandler) {
@@ -525,14 +524,15 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
     }
 
     jtunnel->tunnel.handle = NULL;
+    jtunnel->tunnel.loghandler = tunnelLoghandler;
     jtunnel->priv = (*env)->NewGlobalRef(env, tunfactoryHandle);
     if (jtunnel->priv == NULL) {
         throwException(env, LIBXTUN_ERR_JNI_NOMEM);
         goto free_jtunnel;
     }
 
-    jtunnel->loghandler_priv = (*env)->NewGlobalRef(env, logHandler);
-    if (jtunnel->loghandler_priv == NULL) {
+    jtunnel->tunnel.loghandler_priv = (*env)->NewGlobalRef(env, logHandler);
+    if (jtunnel->tunnel.loghandler_priv == NULL) {
         throwException(env, LIBXTUN_ERR_JNI_NOMEM);
         goto free_priv;
     }
@@ -543,14 +543,11 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
         goto free_loghandler_priv;
     }
 
-    memset(&factory, 0, sizeof(factory));
     factory.size = sizeof(struct libxtun_tunfactory);
     factory.factory_func = tunfactory;
     factory.factory_priv = jtunnel->priv;
     factory.if_addrs = ifaddrs;
     factory.dns = dns;
-    factory.loghandler = tunnelLoghandler;
-    factory.loghandler_priv = jtunnel->loghandler_priv;
 
     res = libxtun_tunnel_new_from_tunfactory(&jtunnel->tunnel, &factory);
     if (res) {
@@ -564,7 +561,7 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
         return (jlong)jtunnel;
     }
 free_loghandler_priv:
-    (*env)->DeleteGlobalRef(env, jtunnel->loghandler_priv);
+    (*env)->DeleteGlobalRef(env, jtunnel->tunnel.loghandler_priv);
 free_priv:
     (*env)->DeleteGlobalRef(env, jtunnel->priv);
 free_jtunnel:
@@ -581,7 +578,7 @@ JNIEXPORT void JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeFree(JNIEnv *env, 
 
     libxtun_tunnel_free(&jtunnel->tunnel);
     (*env)->DeleteGlobalRef(env, jtunnel->priv);
-    (*env)->DeleteGlobalRef(env, jtunnel->loghandler_priv);
+    (*env)->DeleteGlobalRef(env, jtunnel->tunnel.loghandler_priv);
     free(jtunnel);
 }
 

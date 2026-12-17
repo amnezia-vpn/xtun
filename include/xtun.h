@@ -91,6 +91,8 @@ void libxtun_proxy_free(struct libxtun_proxy *proxy);
 struct libxtun_tunnel
 {
     void *handle;
+    void (*loghandler)(int level, const char *message, void *priv);
+    void *loghandler_priv;
 };
 
 enum libxtun_killswitch_mode {
@@ -116,8 +118,6 @@ struct libxtun_tunnel_opts
      * Changing the list requires creating a new tunnel. */
     const char *const *excluded_apps;
     const char *split_service_name;
-    void (*loghandler)(int level, const char *message, void *priv);
-    void *loghandler_priv;
 };
 #pragma pack(pop)
 
@@ -132,8 +132,6 @@ struct libxtun_tunfactory
     void *factory_priv;
     const char *const *if_addrs;
     const char *const *dns;
-    void (*loghandler)(int level, const char *message, void *priv);
-    void *loghandler_priv;
 };
 #pragma pack(pop)
 

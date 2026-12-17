@@ -276,19 +276,19 @@ namespace xtun
             libxtun_tunnel_opts opts {};
             opts.size = sizeof(libxtun_tunnel_opts);
 
+            std::unique_ptr<libxtun_tunnel, Tunnel::TunnelCloser> inner(new libxtun_tunnel());
+
             std::unique_ptr<decltype(m_logHandlerCb)> logCb = nullptr;
             if (m_logHandlerCb) {
                 logCb.reset(new std::function(m_logHandlerCb));
-                opts.loghandler_priv = logCb.get();
-                opts.loghandler = +[](int level, const char *message, void *priv) {
+                inner->loghandler_priv = logCb.get();
+                inner->loghandler = +[](int level, const char *message, void *priv) {
                     auto *fn = reinterpret_cast<decltype(&m_logHandlerCb)>(priv);
                     if (message != nullptr) {
                         (*fn)(level, std::string(message));
                     }
                 };
             }
-
-            std::unique_ptr<libxtun_tunnel, Tunnel::TunnelCloser> inner(new libxtun_tunnel());
 
             const auto dns = internal::asArgv(m_dns);
             opts.dns = dns.data();
