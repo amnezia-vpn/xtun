@@ -22,6 +22,7 @@ namespace libxtun::test
     namespace internal
     {
         constexpr auto BLOCK_WAIT = std::chrono::milliseconds(200);
+        constexpr const char *PROBE_NEIGHBOR = "02-00-00-00-00-01";
         constexpr const char *POWERSHELL = "WindowsPowerShell\\v1.0\\powershell.exe";
         constexpr const char *CONNECT_SCRIPT =
                 "$c = [System.Net.Sockets.UdpClient]::new($a.AddressFamily); "
@@ -51,6 +52,18 @@ namespace libxtun::test
         {
             return netsh({ "interface", "ipv6", action, "route", std::string("prefix=") + PROBE_ADDR_V6 + "/128",
                            "interface=" + std::to_string(ifIndex), "store=active" });
+        }
+
+        inline bool addProbeNeighbor(unsigned ifIndex)
+        {
+            return netsh({ "interface", "ipv6", "add", "neighbors", "interface=" + std::to_string(ifIndex),
+                           "address=" + PROBE_ADDR_V6, std::string("neighbor=") + PROBE_NEIGHBOR, "store=active" });
+        }
+
+        inline void deleteProbeNeighbor(unsigned ifIndex)
+        {
+            netsh({ "interface", "ipv6", "delete", "neighbors", "interface=" + std::to_string(ifIndex),
+                    "address=" + PROBE_ADDR_V6 });
         }
 
         inline int connectFromPowerShell(const std::string &host, std::uint16_t port)
@@ -98,12 +111,19 @@ namespace libxtun::test
         if (!internal::ipv6Route("add", m_uplinkIfIndex)) {
             m_skipReason = "could not route " + PROBE_ADDR_V6 + " through interface " + std::to_string(*uplink)
                     + ", IPv6 may be disabled";
+            return;
+        }
+        internal::deleteProbeNeighbor(m_uplinkIfIndex);
+        if (!internal::addProbeNeighbor(m_uplinkIfIndex)) {
+            m_skipReason = "could not add a permanent neighbor for " + PROBE_ADDR_V6 + " on interface "
+                    + std::to_string(*uplink);
         }
     }
 
     inline PathProbe::~PathProbe()
     {
         if (m_skipReason.empty()) {
+            internal::deleteProbeNeighbor(m_uplinkIfIndex);
             internal::ipv6Route("delete", m_uplinkIfIndex);
         }
         ::WSACleanup();
