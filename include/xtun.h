@@ -55,6 +55,12 @@ enum libxtun_status {
     LIBXTUN_STATUS_NO_NETWORK = 3,
 };
 
+enum libxtun_log_level {
+    LIBXTUN_LOG_ERROR = 1,
+    LIBXTUN_LOG_WARNING = 2,
+    LIBXTUN_LOG_INFO = 3,
+};
+
 struct libxtun_proxy
 {
     void *handle;
@@ -85,6 +91,8 @@ void libxtun_proxy_free(struct libxtun_proxy *proxy);
 struct libxtun_tunnel
 {
     void *handle;
+    void (*loghandler)(int level, const char *message, void *priv);
+    void *loghandler_priv;
 };
 
 enum libxtun_killswitch_mode {

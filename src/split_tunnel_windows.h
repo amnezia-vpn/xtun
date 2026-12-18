@@ -43,7 +43,7 @@ namespace libxtun
         // Open the driver for one owner and prepare its WFP sublayers.
         // Start the driver service if needed. Reset settings left by an owner that crashed.
         static ResultXtun<std::unique_ptr<WindowsSplitTunnel>> open(std::vector<std::wstring> paths,
-                                                                    const std::wstring &serviceName);
+                                                                    const std::string &serviceName, const Log &log);
         ~WindowsSplitTunnel();
 
         ResultXtun<State> state();
@@ -66,14 +66,16 @@ namespace libxtun
         libxtun_error setTrafficBlocked(bool blocked) override;
 
     private:
-        WindowsSplitTunnel() = default;
+        explicit WindowsSplitTunnel(const Log &log) : m_log(log)
+        {
+        }
 
         // Create the xtun WFP provider and the two sublayers needed by the driver.
         // Check the owner and priority of existing sublayers.
         libxtun_error prepareDriverSublayers();
 
         // Read the TUN addresses and the addresses of the current Internet interfaces.
-        static ResultXtun<split::IpAddresses> readAddresses(int ifIndex);
+        ResultXtun<split::IpAddresses> readAddresses(int ifIndex) const;
         ResultXtun<State> stateLocked();
         libxtun_error setTrafficBlockedLocked(bool blocked);
         // Remove all driver settings and check that the driver is back in the Started state.
@@ -85,6 +87,7 @@ namespace libxtun
 
         static void CALLBACK onAddressChangeCb(void *ctx, MIB_UNICASTIPADDRESS_ROW *row, MIB_NOTIFICATION_TYPE type);
 
+        const Log &m_log;
         std::vector<std::wstring> m_paths;
         HANDLE m_driverOwnerMutex = nullptr;
         HANDLE m_device = INVALID_HANDLE_VALUE;

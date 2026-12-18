@@ -2,6 +2,7 @@
 #define TEST_KILLSWITCH_ENV_H
 
 #include "killswitch.h"
+#include "log.h"
 #include "path_probe.h"
 #include "util/noncopyable.h"
 #include "xtun.h"
@@ -59,6 +60,8 @@ namespace libxtun::test
         [[nodiscard]] bool removeTunnelRoutes(const std::vector<std::string> &routes) const;
 
     private:
+        Logger m_logger;
+        const Log m_log { Logger::tunnelLog, &m_logger };
         std::string m_skipReason;
         int m_ifIndex = 0;
         std::string m_ifName;

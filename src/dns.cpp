@@ -24,4 +24,13 @@ namespace libxtun
         revertResolvers();
         m_appliedResolvers.clear();
     }
+
+    std::string Dns::serverList(const std::vector<net::IpAddress> &servers)
+    {
+        std::string list;
+        for (const net::IpAddress &server : servers) {
+            list += (list.empty() ? "" : ", ") + server.toString();
+        }
+        return list.empty() ? "none" : list;
+    }
 }

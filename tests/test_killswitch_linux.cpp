@@ -18,9 +18,9 @@ namespace libxtun::test
     {
         constexpr const char *TUN_DEV = "kstun0";
 
-        void cleanup()
+        void cleanup(const Log &log)
         {
-            Killswitch::create(LIBXTUN_KILLSWITCH_MODE_DISABLED)->update(0, {});
+            Killswitch::create(LIBXTUN_KILLSWITCH_MODE_DISABLED, log)->update(0, {});
         }
     }
 
@@ -39,20 +39,20 @@ namespace libxtun::test
         }
 
         m_ifName = TUN_DEV;
-        cleanup();
+        cleanup(m_log);
     }
 
     KillswitchEnv::~KillswitchEnv()
     {
         if (m_skipReason.empty()) {
-            cleanup();
+            cleanup(m_log);
         }
     }
 
     int KillswitchEnv::ruleCount() const
     {
         const auto chainCount = [](int family, const char *table, const char *builtin, const char *chain) {
-            int count = iptables::run(family, { "-t", table, "-C", builtin, "-j", chain }) == LIBXTUN_OK ? 1 : 0;
+            int count = iptables::run(family, { "-t", table, "-C", builtin, "-j", chain }) ? 1 : 0;
             const auto rules = iptables::rules(family, table, chain);
             std::istringstream lines(rules ? rules.value() : std::string {});
             for (std::string line; std::getline(lines, line);) {

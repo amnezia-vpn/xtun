@@ -1,4 +1,5 @@
 #include "split_tunnel_windows_data.h"
+#include "util/os_error.h"
 
 #include <tlhelp32.h>
 
@@ -80,12 +81,17 @@ namespace libxtun::split
         return result;
     }
 
-    ResultXtun<std::wstring> executablePath(std::string_view text)
+    ResultXtun<std::wstring> executablePath(std::string_view text, const Log &log)
     {
+        const auto rejected = [&log, text](libxtun_error error, const std::string &reason) {
+            log.error("app split: excluded app \"", text, "\" ", reason);
+            return fail(error);
+        };
+
         // Public API paths are UTF-8. Win32 API *W functions and the driver use UTF-16.
         auto decoded = utf16(text);
         if (!decoded) {
-            return fail(decoded.error());
+            return rejected(decoded.error(), "is empty, too long or not UTF-8");
         }
         auto path = std::move(decoded).value();
         // Remove "." and resolve ".." directories.
@@ -96,27 +102,27 @@ namespace libxtun::split
         // Require an absolute path such as C:\Apps\app.exe.
         // Reject network paths such as \\server\share\app.exe and device paths.
         if (path.size() < 3) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not an absolute path with a drive letter");
         }
         const bool hasDriveLetter = (path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z');
         if (!hasDriveLetter || path[1] != L':' || path[2] != L'\\') {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not an absolute path with a drive letter");
         }
 
         // Rules name individual files: reject alternate data streams, wildcard
         // patterns and quoted paths.
         if (path.find(L':', 2) != std::wstring::npos || path.find_first_of(L"*?\"") != std::wstring::npos) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "contains ':', '*', '?' or '\"'");
         }
         // Only EXE paths are accepted; the extension comparison ignores case.
         const bool hasExeExtension = (path.size() >= 7)
                 && ::CompareStringOrdinal(path.data() + path.size() - 4, 4, L".exe", 4, TRUE) == CSTR_EQUAL;
         if (!hasExeExtension) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not an .exe file");
         }
         const UINT drive = ::GetDriveTypeW(path.substr(0, 3).c_str());
         if (drive == DRIVE_REMOTE || drive == DRIVE_UNKNOWN || drive == DRIVE_NO_ROOT_DIR) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not on a local drive");
         }
 
         const std::wstring fullPath = L"\\\\?\\" + path;
@@ -124,37 +130,40 @@ namespace libxtun::split
                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
                                     FILE_ATTRIBUTE_NORMAL, nullptr) };
         if (file.get() == INVALID_HANDLE_VALUE) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            const DWORD error = ::GetLastError();
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "cannot be opened: " + osError(error));
         }
         BY_HANDLE_FILE_INFORMATION info {};
         if (!::GetFileInformationByHandle(file.get(), &info)) {
-            return fail(LIBXTUN_ERR_SYSTEM);
+            const DWORD error = ::GetLastError();
+            return rejected(LIBXTUN_ERR_SYSTEM, "cannot be read: " + osError(error));
         }
         if ((info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || ::GetFileType(file.get()) != FILE_TYPE_DISK) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not a file");
         }
         // Network shares have no volume GUID, including targets reached through
         // a junction on a local drive. Require a local mounted volume.
         if (::GetFinalPathNameByHandleW(file.get(), nullptr, 0, VOLUME_NAME_GUID) == 0) {
-            return fail(LIBXTUN_ERR_INVALID_ARGS);
+            const DWORD error = ::GetLastError();
+            return rejected(LIBXTUN_ERR_INVALID_ARGS, "is not on a local volume: " + osError(error));
         }
 
         // returns the required buffer size, in TCHARs, incuding the terminating null character
         const DWORD nativeSize = ::GetFinalPathNameByHandleW(file.get(), nullptr, 0, VOLUME_NAME_NT);
         if (nativeSize == 0 || nativeSize > (MAX_PATH_CHARS + 1)) {
-            return fail(LIBXTUN_ERR_SYSTEM);
+            return rejected(LIBXTUN_ERR_SYSTEM, "has no usable native path");
         }
 
         std::wstring nativePath(nativeSize, L'\0');
         const DWORD written = ::GetFinalPathNameByHandleW(file.get(), nativePath.data(), nativeSize, VOLUME_NAME_NT);
         if (written == 0 || written >= nativeSize) {
-            return fail(LIBXTUN_ERR_SYSTEM);
+            return rejected(LIBXTUN_ERR_SYSTEM, "has no usable native path");
         }
         nativePath.resize(written);
         return nativePath;
     }
 
-    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths)
+    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log)
     {
         std::vector<std::wstring> result;
         if (paths == nullptr) {
@@ -162,9 +171,10 @@ namespace libxtun::split
         }
         for (size_t i = 0; paths[i] != nullptr; ++i) {
             if (i == MAX_ENTRIES) {
+                log.error("app split: excluded_apps has more than ", MAX_ENTRIES, " items");
                 return fail(LIBXTUN_ERR_INVALID_ARGS);
             }
-            auto path = executablePath(paths[i]);
+            auto path = executablePath(paths[i], log);
             if (!path) {
                 return fail(path.error());
             }
@@ -279,19 +289,21 @@ namespace libxtun::split
         return buffer;
     }
 
-    ResultXtun<std::vector<Process>> snapshotProcesses()
+    ResultXtun<std::vector<Process>> snapshotProcesses(const Log &log)
     {
         FILETIME started {};
         ::GetSystemTimePreciseAsFileTime(&started);
 
         Handle snapshot { ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
         if (snapshot.get() == INVALID_HANDLE_VALUE) {
+            log.error("app split: cannot take a snapshot of running processes: ", osError(::GetLastError()));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
 
         PROCESSENTRY32W entry {};
         entry.dwSize = sizeof(entry);
         if (!::Process32FirstW(snapshot.get(), &entry)) {
+            log.error("app split: cannot read the first process from the process snapshot: ", osError(::GetLastError()));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
 
@@ -303,6 +315,7 @@ namespace libxtun::split
                 continue;
             }
             if (processes.size() == MAX_ENTRIES) {
+                log.error("app split: more than ", MAX_ENTRIES, " processes");
                 return fail(LIBXTUN_ERR_SYSTEM);
             }
             Process process { entry.th32ProcessID, entry.th32ParentProcessID };
@@ -331,7 +344,12 @@ namespace libxtun::split
             processes.push_back(std::move(process));
         } while (::Process32NextW(snapshot.get(), &entry));
 
-        if (::GetLastError() != ERROR_NO_MORE_FILES || processes.empty()) {
+        if (const DWORD error = ::GetLastError(); error != ERROR_NO_MORE_FILES) {
+            log.error("app split: cannot read the next process from the process snapshot: ", osError(error));
+            return fail(LIBXTUN_ERR_SYSTEM);
+        }
+        if (processes.empty()) {
+            log.error("app split: process list is empty");
             return fail(LIBXTUN_ERR_SYSTEM);
         }
         return processes;

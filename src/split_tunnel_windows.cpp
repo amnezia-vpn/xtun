@@ -1,5 +1,6 @@
 #include "split_tunnel_windows.h"
 #include "net/uplink_windows.h"
+#include "util/os_error.h"
 
 #include <winioctl.h>
 #include <winsvc.h>
@@ -88,16 +89,37 @@ namespace libxtun
             }
         }
 
-        libxtun_error checkService(SC_HANDLE service)
+        libxtun_error splitFailure(const Log &log, const std::string &step, DWORD error)
+        {
+            log.error("app split: ", step, " failed: ", osError(error));
+            return splitError(error);
+        }
+
+        const char *commandName(DWORD code)
+        {
+            switch (code) {
+            case INITIALIZE_SPLIT: return "initialize";
+            case REGISTER_SPLIT_PROCESSES: return "register processes";
+            case REGISTER_SPLIT_IP_ADDRESSES: return "register addresses";
+            case SET_SPLIT_CONFIGURATION: return "set configuration";
+            case GET_SPLIT_STATE: return "get state";
+            case RESET_SPLIT: return "reset";
+            default: return "unknown";
+            }
+        }
+
+        libxtun_error checkService(SC_HANDLE service, const std::string &serviceName, const Log &log)
         {
             // QueryServiceConfigW needs at most 8 KiB.
             alignas(QUERY_SERVICE_CONFIGW) std::array<std::byte, 8192> buffer {};
             auto *config = reinterpret_cast<QUERY_SERVICE_CONFIGW *>(buffer.data());
             DWORD needed = 0;
             if (!::QueryServiceConfigW(service, config, static_cast<DWORD>(buffer.size()), &needed)) {
-                return splitError(::GetLastError());
+                const DWORD error = ::GetLastError();
+                return splitFailure(log, "query service \"" + serviceName + "\" config", error);
             }
             if (config->dwServiceType != SERVICE_KERNEL_DRIVER) {
+                log.error("app split: service \"", serviceName, "\" is not a kernel driver");
                 return LIBXTUN_ERR_SPLIT_DRIVER;
             }
             return LIBXTUN_OK;
@@ -121,64 +143,78 @@ namespace libxtun
         return config;
     }
 
-    ResultXtun<std::unique_ptr<WindowsSplitTunnel>> WindowsSplitTunnel::open(std::vector<std::wstring> paths,
-                                                                             const std::wstring &serviceName)
+    ResultXtun<std::unique_ptr<WindowsSplitTunnel>>
+    WindowsSplitTunnel::open(std::vector<std::wstring> paths, const std::string &serviceName, const Log &log)
     {
-        auto component = std::unique_ptr<WindowsSplitTunnel>(new WindowsSplitTunnel);
+        const auto utf16ServiceName = split::utf16(serviceName);
+        if (!utf16ServiceName) {
+            log.error("app split: split_service_name \"", serviceName, "\" is invalid");
+            return fail(utf16ServiceName.error());
+        }
+        auto component = std::unique_ptr<WindowsSplitTunnel>(new WindowsSplitTunnel(log));
         component->m_paths = std::move(paths);
         // Keep this named object alive to block a second owner.
         // Do not lock it: another thread may destroy this component.
         component->m_driverOwnerMutex = ::CreateMutexW(nullptr, FALSE, L"Global\\XtunSplitTunnel");
         if (!component->m_driverOwnerMutex) {
-            return fail(splitError(::GetLastError()));
+            const DWORD error = ::GetLastError();
+            return fail(splitFailure(log, "create owner mutex", error));
         }
         if (::GetLastError() == ERROR_ALREADY_EXISTS) {
+            log.error("app split: the driver is already in use");
             return fail(LIBXTUN_ERR_SPLIT_BUSY);
         }
 
         Service manager(::OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
         if (!manager) {
-            return fail(splitError(::GetLastError()));
+            const DWORD error = ::GetLastError();
+            return fail(splitFailure(log, "open service manager", error));
         }
-        Service service(::OpenServiceW(manager.get(), serviceName.c_str(),
+        Service service(::OpenServiceW(manager.get(), utf16ServiceName.value().c_str(),
                                        SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START));
         if (!service) {
-            return fail(splitError(::GetLastError()));
+            const DWORD error = ::GetLastError();
+            return fail(splitFailure(log, "open service \"" + serviceName + "\"", error));
         }
-        const auto configError = checkService(service.get());
+        const auto configError = checkService(service.get(), serviceName, log);
         if (configError != LIBXTUN_OK) {
             return fail(configError);
         }
 
         SERVICE_STATUS status {};
         if (!::QueryServiceStatus(service.get(), &status)) {
-            return fail(splitError(::GetLastError()));
+            const DWORD error = ::GetLastError();
+            return fail(splitFailure(log, "query service \"" + serviceName + "\" status", error));
         }
         if (status.dwCurrentState == SERVICE_STOPPED) {
             if (!::StartServiceW(service.get(), 0, nullptr)) {
                 const DWORD error = ::GetLastError();
                 if (error != ERROR_SERVICE_ALREADY_RUNNING) {
-                    return fail(splitError(error));
+                    return fail(splitFailure(log, "start service \"" + serviceName + "\"", error));
                 }
             }
             if (!::QueryServiceStatus(service.get(), &status)) {
-                return fail(splitError(::GetLastError()));
+                const DWORD error = ::GetLastError();
+                return fail(splitFailure(log, "query service \"" + serviceName + "\" status", error));
             }
         }
         if (status.dwCurrentState != SERVICE_RUNNING) {
+            log.error("app split: service \"", serviceName, "\" is not running, state ", status.dwCurrentState);
             return fail(LIBXTUN_ERR_SPLIT_BUSY);
         }
 
         component->m_device = ::CreateFileW(L"\\\\.\\MULLVADSPLITTUNNEL", GENERIC_READ | GENERIC_WRITE, 0, nullptr,
                                             OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (component->m_device == INVALID_HANDLE_VALUE) {
-            return fail(splitError(::GetLastError()));
+            const DWORD error = ::GetLastError();
+            return fail(splitFailure(log, "open driver", error));
         }
         const auto state = component->state();
         if (!state) {
             return fail(state.error());
         }
         if (state.value() == State::Zombie) {
+            log.error("app split: driver state is Zombie: its cleanup failed");
             return fail(LIBXTUN_ERR_SPLIT_DRIVER);
         }
         if (state.value() != State::Started) {
@@ -192,9 +228,10 @@ namespace libxtun
         if (const auto error = component->prepareDriverSublayers(); error != LIBXTUN_OK) {
             return fail(error);
         }
-        if (::NotifyUnicastIpAddressChange(AF_UNSPEC, &WindowsSplitTunnel::onAddressChangeCb, component.get(), FALSE,
-                                           &component->m_addressNotify)
-            != NO_ERROR) {
+        if (const DWORD rc = ::NotifyUnicastIpAddressChange(AF_UNSPEC, &WindowsSplitTunnel::onAddressChangeCb,
+                                                            component.get(), FALSE, &component->m_addressNotify);
+            rc != NO_ERROR) {
+            log.error("app split: cannot start tracking IP address changes: ", osError(rc));
             return fail(LIBXTUN_ERR_SYSTEM);
         }
         return component;
@@ -229,7 +266,7 @@ namespace libxtun
         const std::array configs { split::baselineWfpConfig(), dnsWfpConfig() };
 
         for (size_t i = 0; i < configs.size(); ++i) {
-            auto result = wfp::WfpEngine::open(configs[i]);
+            auto result = wfp::WfpEngine::open(configs[i], m_log);
             if (!result) {
                 return result.error();
             }
@@ -252,29 +289,34 @@ namespace libxtun
         return LIBXTUN_OK;
     }
 
-    ResultXtun<split::IpAddresses> WindowsSplitTunnel::readAddresses(int ifIndex)
+    ResultXtun<split::IpAddresses> WindowsSplitTunnel::readAddresses(int ifIndex) const
     {
         if (ifIndex <= 0) {
             return fail(LIBXTUN_ERR_INVALID_ARGS);
         }
         const auto tunnelIpv4 = net::interfaceAddress(AF_INET, ifIndex);
         if (!tunnelIpv4) {
+            m_log.error("app split: read TUN IPv4 address failed: ", libxtun_strerror(tunnelIpv4.error()));
             return fail(tunnelIpv4.error());
         }
         const auto tunnelIpv6 = net::interfaceAddress(AF_INET6, ifIndex);
         if (!tunnelIpv6) {
+            m_log.error("app split: read TUN IPv6 address failed: ", libxtun_strerror(tunnelIpv6.error()));
             return fail(tunnelIpv6.error());
         }
         // Without any tunnel address the driver would turn splitting off.
         if (!tunnelIpv4.value().valid() && !tunnelIpv6.value().valid()) {
+            m_log.error("app split: TUN has no IPv4 or IPv6 address");
             return fail(LIBXTUN_ERR_SYSTEM);
         }
         const auto internetIpv4 = net::defaultUplink(AF_INET, ifIndex);
         if (!internetIpv4) {
+            m_log.error("app split: find IPv4 default route failed: ", libxtun_strerror(internetIpv4.error()));
             return fail(internetIpv4.error());
         }
         const auto internetIpv6 = net::defaultUplink(AF_INET6, ifIndex);
         if (!internetIpv6) {
+            m_log.error("app split: find IPv6 default route failed: ", libxtun_strerror(internetIpv6.error()));
             return fail(internetIpv6.error());
         }
 
@@ -290,6 +332,7 @@ namespace libxtun
     {
         auto apps = split::packApps(m_paths);
         if (!apps) {
+            m_log.error("app split: the excluded app list is too large for the driver");
             return apps.error();
         }
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -304,12 +347,13 @@ namespace libxtun
         if (const auto error = control(INITIALIZE_SPLIT, {}, {}); error != LIBXTUN_OK) {
             return error;
         }
-        const auto processes = split::snapshotProcesses();
+        const auto processes = split::snapshotProcesses(m_log);
         if (!processes) {
             return processes.error();
         }
         const auto processBuffer = split::packProcesses(processes.value());
         if (!processBuffer) {
+            m_log.error("app split: the process list is too large for the driver or has repeated process IDs");
             return processBuffer.error();
         }
         if (const auto error = control(REGISTER_SPLIT_PROCESSES, processBuffer.value(), {}); error != LIBXTUN_OK) {
@@ -331,6 +375,8 @@ namespace libxtun
             return current.error();
         }
         if (current.value() != State::Engaged) {
+            m_log.error("app split: driver state is ", static_cast<DWORD>(current.value()),
+                        " after setup, expected 4 (Engaged)");
             return LIBXTUN_ERR_SPLIT_DRIVER;
         }
         if (const auto error = setTrafficBlockedLocked(false); error != LIBXTUN_OK) {
@@ -367,6 +413,8 @@ namespace libxtun
             return current.error();
         }
         if (current.value() != State::Started) {
+            m_log.error("app split: driver state is ", static_cast<DWORD>(current.value()),
+                        " after reset, expected 1 (Started)");
             return LIBXTUN_ERR_SPLIT_DRIVER;
         }
         m_initialized = false;
@@ -405,6 +453,8 @@ namespace libxtun
             return current.error();
         }
         if (current.value() != State::Engaged) {
+            m_log.error("app split: driver state is ", static_cast<DWORD>(current.value()),
+                        " after address update, expected 4 (Engaged)");
             return LIBXTUN_ERR_SPLIT_DRIVER;
         }
         if (const auto error = setTrafficBlockedLocked(false); error != LIBXTUN_OK) {
@@ -442,7 +492,7 @@ namespace libxtun
             return LIBXTUN_OK;
         }
 
-        auto result = wfp::WfpEngine::open(guardWfpConfig());
+        auto result = wfp::WfpEngine::open(guardWfpConfig(), m_log);
         if (!result) {
             return result.error();
         }
@@ -492,9 +542,15 @@ namespace libxtun
         DWORD bytes = 0;
         if (!::DeviceIoControl(m_device, code, const_cast<std::byte *>(input.data()), static_cast<DWORD>(input.size()),
                                output.data(), static_cast<DWORD>(output.size()), &bytes, nullptr)) {
-            return splitError(::GetLastError());
+            const DWORD error = ::GetLastError();
+            return splitFailure(m_log, std::string("driver command ") + commandName(code), error);
         }
-        return bytes == output.size() ? LIBXTUN_OK : LIBXTUN_ERR_SPLIT_DRIVER;
+        if (bytes != output.size()) {
+            m_log.error("app split: driver command ", commandName(code), " returned ", bytes, " bytes, expected ",
+                        output.size());
+            return LIBXTUN_ERR_SPLIT_DRIVER;
+        }
+        return LIBXTUN_OK;
     }
 
     ResultXtun<WindowsSplitTunnel::State> WindowsSplitTunnel::state()
@@ -512,6 +568,7 @@ namespace libxtun
             return fail(error);
         }
         if (value < static_cast<SIZE_T>(State::Started) || value > static_cast<SIZE_T>(State::Zombie)) {
+            m_log.error("app split: driver returned unknown state ", value);
             return fail(LIBXTUN_ERR_SPLIT_DRIVER);
         }
         return static_cast<State>(value);

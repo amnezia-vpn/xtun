@@ -2,6 +2,7 @@
 #define LIBXTUN_DNS_WINDOWS_H
 
 #include "dns.h"
+#include "util/result.h"
 #include "xtun.h"
 
 #include <winsock2.h>
@@ -10,6 +11,7 @@
 #include <netioapi.h>
 
 #include <memory>
+#include <variant>
 
 namespace libxtun
 {
@@ -18,24 +20,25 @@ namespace libxtun
     class WindowsDns final : public Dns
     {
     public:
-        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings) noexcept
-            : m_ifIndex(ifIndex), m_guid(guid), m_setSettings(setSettings)
+        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings, const Log &log) noexcept
+            : m_ifIndex(ifIndex), m_guid(guid), m_setSettings(setSettings), m_log(log)
         {
         }
 
-        static std::unique_ptr<WindowsDns> open(int ifIndex);
+        static std::unique_ptr<WindowsDns> open(int ifIndex, const Log &log);
 
     protected:
         libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) override;
         void revertResolvers() noexcept override;
 
     private:
-        bool setNameServers(int family, const std::vector<net::IpAddress> &servers);
+        ResultXtunText<std::monostate> setNameServers(int family, const std::vector<net::IpAddress> &servers);
         void flushResolverCache();
 
         int m_ifIndex = 0;
         GUID m_guid {};
         SetInterfaceDnsSettingsFn m_setSettings = nullptr;
+        const Log &m_log;
     };
 }
 

@@ -1,5 +1,6 @@
 
 #include "wfp.h"
+#include "util/os_error.h"
 #include "util/result.h"
 #include "xtun.h"
 
@@ -15,11 +16,54 @@ namespace libxtun::wfp
 {
     constexpr UINT32 ENUM_BATCH = 32;
 
-    WfpEngine::Transaction::Transaction(WfpEngine &engine) noexcept : m_engine(engine.m_engine)
+    namespace
     {
-        if (::FwpmTransactionBegin(m_engine, 0) != ERROR_SUCCESS) {
+        libxtun_error wfpFailure(const Log &log, const char *step, DWORD error)
+        {
+            log.error("WFP: ", step, " failed: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+
+        const char *layerName(const GUID &layer)
+        {
+            if (::IsEqualGUID(layer, FWPM_LAYER_ALE_AUTH_CONNECT_V4)) {
+                return "ALE_AUTH_CONNECT_V4";
+            }
+            if (::IsEqualGUID(layer, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4)) {
+                return "ALE_AUTH_RECV_ACCEPT_V4";
+            }
+            if (::IsEqualGUID(layer, FWPM_LAYER_ALE_AUTH_CONNECT_V6)) {
+                return "ALE_AUTH_CONNECT_V6";
+            }
+            if (::IsEqualGUID(layer, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6)) {
+                return "ALE_AUTH_RECV_ACCEPT_V6";
+            }
+            return "unknown layer";
+        }
+
+        std::string utf8(const wchar_t *text)
+        {
+            if (text == nullptr) {
+                return {};
+            }
+            const int size = ::WideCharToMultiByte(CP_UTF8, 0, text, -1, nullptr, 0, nullptr, nullptr);
+            if (size <= 0) {
+                return {};
+            }
+            std::string result(size, '\0');
+            if (::WideCharToMultiByte(CP_UTF8, 0, text, -1, result.data(), size, nullptr, nullptr) != size) {
+                return {};
+            }
+            result.resize(size - 1);
+            return result;
+        }
+    }
+
+    WfpEngine::Transaction::Transaction(WfpEngine &engine) noexcept : m_engine(engine.m_engine), m_log(engine.m_log)
+    {
+        if (const DWORD result = ::FwpmTransactionBegin(m_engine, 0); result != ERROR_SUCCESS) {
             m_engine = nullptr;
-            m_status = LIBXTUN_ERR_SYSTEM;
+            m_status = wfpFailure(m_log, "begin transaction", result);
         }
     }
 
@@ -37,9 +81,9 @@ namespace libxtun::wfp
         }
 
         HANDLE engine = std::exchange(m_engine, nullptr);
-        if (::FwpmTransactionCommit(engine) != ERROR_SUCCESS) {
+        if (const DWORD result = ::FwpmTransactionCommit(engine); result != ERROR_SUCCESS) {
             ::FwpmTransactionAbort(engine);
-            return LIBXTUN_ERR_SYSTEM;
+            return wfpFailure(m_log, "commit transaction", result);
         }
 
         return LIBXTUN_OK;
@@ -52,13 +96,14 @@ namespace libxtun::wfp
         }
     }
 
-    ResultXtun<std::unique_ptr<WfpEngine>> WfpEngine::open(const WfpConfig config)
+    ResultXtun<std::unique_ptr<WfpEngine>> WfpEngine::open(const WfpConfig config, const Log &log)
     {
-        std::unique_ptr<WfpEngine> self(new WfpEngine(config));
+        std::unique_ptr<WfpEngine> self(new WfpEngine(config, log));
         FWPM_SESSION session {};
         session.flags = config.persistent ? 0 : FWPM_SESSION_FLAG_DYNAMIC;
-        if (::FwpmEngineOpen(nullptr, RPC_C_AUTHN_WINNT, nullptr, &session, &self->m_engine) != ERROR_SUCCESS) {
-            return fail(LIBXTUN_ERR_SYSTEM);
+        if (const DWORD result = ::FwpmEngineOpen(nullptr, RPC_C_AUTHN_WINNT, nullptr, &session, &self->m_engine);
+            result != ERROR_SUCCESS) {
+            return fail(wfpFailure(log, "open engine", result));
         }
 
         return std::move(self);
@@ -76,7 +121,7 @@ namespace libxtun::wfp
             return LIBXTUN_OK;
         }
         if (result != ERROR_SUCCESS) {
-            return LIBXTUN_ERR_SYSTEM;
+            return wfpFailure(m_log, "add provider", result);
         }
 
         return LIBXTUN_OK;
@@ -100,7 +145,7 @@ namespace libxtun::wfp
             return checkSublayer();
         }
         if (result != ERROR_SUCCESS) {
-            return LIBXTUN_ERR_SYSTEM;
+            return wfpFailure(m_log, "add sublayer", result);
         }
 
         return LIBXTUN_OK;
@@ -114,13 +159,14 @@ namespace libxtun::wfp
             return LIBXTUN_OK;
         }
         if (result != ERROR_SUCCESS) {
-            return LIBXTUN_ERR_SYSTEM;
+            return wfpFailure(m_log, "get sublayer", result);
         }
         const std::unique_ptr<FWPM_SUBLAYER, FwpmMemoryDeleter> sublayer(rawSublayer);
 
         // Check only the owner. The weight is not compared: when the requested weight is taken,
         // Windows stores another one, for example 0xFFFE instead of 0xFFFF.
         if (!sublayer->providerKey || !::IsEqualGUID(*sublayer->providerKey, m_config.provider)) {
+            m_log.error("WFP: sublayer belongs to another provider");
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -140,8 +186,9 @@ namespace libxtun::wfp
         filter.numFilterConditions = static_cast<UINT32>(conditions.size());
         filter.filterCondition = conditions.data();
 
-        if (::FwpmFilterAdd(m_engine, &filter, nullptr, nullptr) != ERROR_SUCCESS) {
-            return LIBXTUN_ERR_SYSTEM;
+        if (const DWORD result = ::FwpmFilterAdd(m_engine, &filter, nullptr, nullptr); result != ERROR_SUCCESS) {
+            const std::string step = "add filter \"" + utf8(name) + "\" at " + layerName(layer);
+            return wfpFailure(m_log, step.c_str(), result);
         }
 
         return LIBXTUN_OK;
@@ -155,17 +202,18 @@ namespace libxtun::wfp
     ResultXtun<std::vector<FilterInfo>> WfpEngine::getInstalledFilters(const GUID &sublayer)
     {
         HANDLE enumHandle = nullptr;
-        if (::FwpmFilterCreateEnumHandle(m_engine, nullptr, &enumHandle) != ERROR_SUCCESS) {
-            return fail(LIBXTUN_ERR_SYSTEM);
+        if (const DWORD result = ::FwpmFilterCreateEnumHandle(m_engine, nullptr, &enumHandle); result != ERROR_SUCCESS) {
+            return fail(wfpFailure(m_log, "start reading filters", result));
         }
 
         std::vector<FilterInfo> filters;
         while (true) {
             FWPM_FILTER **rawEntries = nullptr;
             UINT32 returned = 0;
-            if (::FwpmFilterEnum(m_engine, enumHandle, ENUM_BATCH, &rawEntries, &returned) != ERROR_SUCCESS) {
+            if (const DWORD result = ::FwpmFilterEnum(m_engine, enumHandle, ENUM_BATCH, &rawEntries, &returned);
+                result != ERROR_SUCCESS) {
                 ::FwpmFilterDestroyEnumHandle(m_engine, enumHandle);
-                return fail(LIBXTUN_ERR_SYSTEM);
+                return fail(wfpFailure(m_log, "read filters", result));
             }
             const std::unique_ptr<FWPM_FILTER *[], FwpmMemoryDeleter> entries(rawEntries);
             for (UINT32 at = 0; at < returned; ++at) {
@@ -198,7 +246,7 @@ namespace libxtun::wfp
         for (const FilterInfo &filter : filters.value()) {
             const DWORD result = ::FwpmFilterDeleteById(m_engine, filter.id);
             if (result != ERROR_SUCCESS && result != FWP_E_FILTER_NOT_FOUND) {
-                return LIBXTUN_ERR_SYSTEM;
+                return wfpFailure(m_log, "delete filter", result);
             }
         }
         return LIBXTUN_OK;
@@ -222,13 +270,13 @@ namespace libxtun::wfp
             const DWORD result = ::FwpmSubLayerDeleteByKey(m_engine, &m_config.sublayer);
             // HARD filters or driver filters may still need this sublayer.
             if (result != ERROR_SUCCESS && result != FWP_E_SUBLAYER_NOT_FOUND && result != FWP_E_IN_USE) {
-                return LIBXTUN_ERR_SYSTEM;
+                return wfpFailure(m_log, "delete sublayer", result);
             }
         }
         const DWORD providerResult = ::FwpmProviderDeleteByKey(m_engine, &m_config.provider);
         if (providerResult != ERROR_SUCCESS && providerResult != FWP_E_PROVIDER_NOT_FOUND
             && providerResult != FWP_E_IN_USE) {
-            return LIBXTUN_ERR_SYSTEM;
+            return wfpFailure(m_log, "delete provider", providerResult);
         }
         return transaction.commit();
     }

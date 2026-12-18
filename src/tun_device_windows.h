@@ -16,6 +16,10 @@ namespace libxtun
     class WindowsTunDevice final : public TunDevice
     {
     public:
+        explicit WindowsTunDevice(const Log &log) : m_log(log)
+        {
+        }
+
         libxtun_error open() override;
         libxtun_error adoptFd(int fd) override;
         libxtun_error adoptName(const char *name) override;
@@ -45,6 +49,7 @@ namespace libxtun
 
         static void CALLBACK onRouteChangeCb(void *ctx, MIB_IPFORWARD_ROW2 *row, MIB_NOTIFICATION_TYPE type);
 
+        const Log &m_log;
         HMODULE m_wintun = nullptr;
         WINTUN_ADAPTER_HANDLE m_adapter = nullptr;
         WINTUN_SESSION_HANDLE m_session = nullptr;

@@ -102,3 +102,10 @@ Make commits meaningful, track their amount, and put different features into the
 ## Troubleshooting
 
 Not yet ready - figure it out yourself :)
+
+## Callbacks and logs
+
+- Any callbacks from `struct libxtun_proxy` (`loghandler`, `statushandler`, `onsockspawn`), `struct libxtun_tunnel` (`loghandler`) and `struct libxtun_tunfactory` (`factory_func`) may be called from any thread, including xtun's own threads.
+- Do not call `libxtun_*` functions from those callbacks: it may deadlock.
+- The `message` passed to a `loghandler` is valid only during the call; copy it to keep it.
+- A tunnel `loghandler_priv` must stay valid until `libxtun_tunnel_free` returns: the tunnel also logs while it is being freed.

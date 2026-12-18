@@ -1,6 +1,7 @@
 #include "app_split_tunnel.h"
 #include "split_tunnel_windows.h"
 #include "split_tunnel_windows_data.h"
+#include "util/log.h"
 #include "util/os.h"
 #include "util/random.h"
 #include "util/split_driver_windows.h"
@@ -72,6 +73,8 @@ namespace
 
         fs::path m_directory;
         fs::path m_imagePath;
+        test::Logger m_logger;
+        const Log m_log { test::Logger::tunnelLog, &m_logger };
     };
 }
 
@@ -88,7 +91,9 @@ TEST(SplitTunnelOwnership, RejectsSecondOwnerAndClosesItsHandle)
         GTEST_SKIP() << "Another process already owns the driver marker";
     }
 
-    const auto secondOwner = libxtun::WindowsSplitTunnel::open({}, utf16(test::SPLIT_SERVICE_NAME).value());
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
+    const auto secondOwner = libxtun::WindowsSplitTunnel::open({}, test::SPLIT_SERVICE_NAME, log);
     ASSERT_FALSE(secondOwner);
     EXPECT_EQ(secondOwner.error(), LIBXTUN_ERR_SPLIT_BUSY);
 
@@ -108,7 +113,9 @@ TEST(SplitTunnelDriver, OpenReadsStartedState)
         GTEST_SKIP() << reason;
     }
 
-    const auto component = WindowsSplitTunnel::open({}, utf16(test::SPLIT_SERVICE_NAME).value());
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
+    const auto component = WindowsSplitTunnel::open({}, test::SPLIT_SERVICE_NAME, log);
     ASSERT_TRUE(component) << libxtun_strerror(component.error());
     const auto state = component.value()->state();
     ASSERT_TRUE(state) << libxtun_strerror(state.error());
@@ -121,7 +128,9 @@ TEST(SplitTunnelDriver, OpenRejectsMissingService)
         GTEST_SKIP() << reason;
     }
 
-    const auto component = WindowsSplitTunnel::open({}, L"XtunMissingService");
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
+    const auto component = WindowsSplitTunnel::open({}, "XtunMissingService", log);
     ASSERT_FALSE(component);
     EXPECT_EQ(component.error(), LIBXTUN_ERR_SPLIT_DRIVER);
 }
@@ -148,8 +157,10 @@ TEST(SplitTunnelData, NullAndEmptyPathListsHaveNoExclusions)
 {
     const char *const empty[] = { nullptr };
     const char *const *lists[] = { nullptr, empty };
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
     for (const auto paths : lists) {
-        const auto result = executablePaths(paths);
+        const auto result = executablePaths(paths, log);
         ASSERT_TRUE(result);
         EXPECT_TRUE(result.value().empty());
     }
@@ -159,15 +170,15 @@ TEST_F(SplitTunnelPaths, RejectsRelativeNetworkDeviceAndInvalidPaths)
 {
     for (const auto path : { "probe.exe", "C:probe.exe", "\\probe.exe", "\\\\server\\share\\probe.exe",
                              "\\\\.\\C:\\probe.exe", "C:\\a.exe:stream", "C:\\*.exe", "C:\\app.txt" }) {
-        const auto result = executablePath(path);
+        const auto result = executablePath(path, m_log);
         ASSERT_FALSE(result) << path;
         EXPECT_EQ(result.error(), LIBXTUN_ERR_INVALID_ARGS) << path;
     }
-    EXPECT_FALSE(executablePath(pathUtf8(m_directory / L"missing.exe")));
+    EXPECT_FALSE(executablePath(pathUtf8(m_directory / L"missing.exe"), m_log));
     std::error_code error;
     const auto subdirectory = m_directory / L"directory.exe";
     ASSERT_TRUE(fs::create_directory(subdirectory, error)) << error.message();
-    EXPECT_FALSE(executablePath(pathUtf8(subdirectory)));
+    EXPECT_FALSE(executablePath(pathUtf8(subdirectory), m_log));
 }
 
 TEST_F(SplitTunnelPaths, CopiesUnicodePathsAndDeduplicatesAliases)
@@ -176,7 +187,7 @@ TEST_F(SplitTunnelPaths, CopiesUnicodePathsAndDeduplicatesAliases)
     std::string alias = pathUtf8(m_directory / L"." / L"PROBE.EXE");
     std::replace(alias.begin(), alias.end(), '\\', '/');
     const char *paths[] = { original.c_str(), alias.c_str(), nullptr };
-    const auto result = executablePaths(paths);
+    const auto result = executablePaths(paths, m_log);
     ASSERT_TRUE(result);
 
     original.assign("caller storage released");
@@ -201,7 +212,7 @@ TEST_F(SplitTunnelPaths, ResolvesPathsLongerThanMaxPath)
         ASSERT_TRUE(file.is_open());
     }
     ASSERT_GT(longImagePath.native().size(), static_cast<size_t>(MAX_PATH));
-    const auto result = executablePath(pathUtf8(longImagePath));
+    const auto result = executablePath(pathUtf8(longImagePath), m_log);
     ASSERT_TRUE(result);
     EXPECT_TRUE(result.value().ends_with(L"\\probe.exe"));
 }
@@ -210,7 +221,7 @@ TEST_F(SplitTunnelPaths, CreateRequiresServiceName)
 {
     const std::string path = pathUtf8(m_imagePath);
     const char *const apps[] = { path.c_str(), nullptr };
-    const auto result = AppSplitTunnel::create(apps, nullptr);
+    const auto result = AppSplitTunnel::create(apps, nullptr, m_log);
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error(), LIBXTUN_ERR_INVALID_ARGS);
 }
@@ -313,7 +324,9 @@ TEST(SplitTunnelData, UnknownProcessPathsStillHaveAValidStringArea)
 
 TEST(SplitTunnelData, SnapshotContainsCurrentProcessAndCanBePacked)
 {
-    const auto snapshot = snapshotProcesses();
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
+    const auto snapshot = snapshotProcesses(log);
     ASSERT_TRUE(snapshot);
     const auto &processes = snapshot.value();
     const auto current = std::find_if(processes.begin(), processes.end(),

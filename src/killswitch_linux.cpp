@@ -72,10 +72,14 @@ namespace libxtun
         }
 
         for (const int family : { AF_INET, AF_INET6 }) {
-            if (iptables::run(family, { "-t", "filter", "-C", "OUTPUT", "-j", CHAIN }) != LIBXTUN_OK
-                && iptables::run(family, { "-t", "filter", "-I", "OUTPUT", "1", "-j", CHAIN }) != LIBXTUN_OK) {
-                remove();
-                return LIBXTUN_ERR_SYSTEM;
+            if (!iptables::run(family, { "-t", "filter", "-C", "OUTPUT", "-j", CHAIN })) {
+                if (const auto inserted = iptables::run(family, { "-t", "filter", "-I", "OUTPUT", "1", "-j", CHAIN });
+                    !inserted) {
+                    m_log.error("killswitch: cannot send outgoing traffic through the ", CHAIN,
+                                " chain: ", inserted.error().text);
+                    remove();
+                    return LIBXTUN_ERR_SYSTEM;
+                }
             }
         }
 
@@ -87,14 +91,20 @@ namespace libxtun
                                                 const std::vector<net::IpAddress> &dnsServers)
     {
         for (const int family : { AF_INET, AF_INET6 }) {
-            if (const auto rc =
+            if (const auto loaded =
                         iptables::restore(family, iptablesRules(family, m_ifName, prefixes, excludes, dnsServers));
-                rc != LIBXTUN_OK) {
+                !loaded) {
+                m_log.error("killswitch: cannot load ", family == AF_INET6 ? "IPv6" : "IPv4",
+                            " firewall rules: ", loaded.error().text);
                 if (family == AF_INET6) {
-                    iptables::restore(AF_INET,
-                                      iptablesRules(AF_INET, m_ifName, m_prefixes, m_excludes, m_dnsServers));
+                    if (const auto restored = iptables::restore(
+                                AF_INET, iptablesRules(AF_INET, m_ifName, m_prefixes, m_excludes, m_dnsServers));
+                        !restored) {
+                        m_log.warning("killswitch: cannot restore the previous IPv4 firewall rules: ",
+                                      restored.error().text);
+                    }
                 }
-                return rc;
+                return loaded.error().code;
             }
         }
         m_prefixes = prefixes;

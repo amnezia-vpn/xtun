@@ -19,10 +19,18 @@ void libxtun_proxy_free(struct libxtun_proxy *proxy)
 struct FakeTunnel
 {
     void *attachedProxy = nullptr;
+    void (*loghandler)(int level, const char *message, void *priv) = nullptr;
+    void *loghandlerPriv = nullptr;
 };
 int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_opts *opts)
 {
-    tun->handle = new FakeTunnel {};
+    auto *instance = new FakeTunnel {};
+    instance->loghandler = tun->loghandler;
+    instance->loghandlerPriv = tun->loghandler_priv;
+    tun->handle = instance;
+    if (tun->loghandler != nullptr) {
+        tun->loghandler(LIBXTUN_LOG_INFO, "tunnel created", tun->loghandler_priv);
+    }
     return 0;
 }
 int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, struct libxtun_tunfactory *factory)
@@ -34,7 +42,11 @@ void libxtun_tunnel_free(struct libxtun_tunnel *tun)
 {
     EXPECT_NE(tun, nullptr) << "libxtun_tunnel_free: tun is null";
     EXPECT_NE(tun->handle, nullptr) << "libxtun_tunnel_free: tun->handle is null";
-    delete reinterpret_cast<FakeTunnel *>(tun->handle);
+    auto *instance = reinterpret_cast<FakeTunnel *>(tun->handle);
+    if (instance != nullptr && instance->loghandler != nullptr) {
+        instance->loghandler(LIBXTUN_LOG_INFO, "tunnel freed", instance->loghandlerPriv);
+    }
+    delete instance;
 }
 int libxtun_tunnel_attach_proxy(struct libxtun_tunnel *tun, struct libxtun_proxy *proxy)
 {
@@ -72,4 +84,31 @@ TEST(Fakextun, Lifecycle)
 
     EXPECT_EQ(tun.attachProxy(proxy), 0);
     tun.detachProxy(proxy);
+}
+
+TEST(Fakextun, EachTunnelLogsToItsOwnHandlerUntilFreed)
+{
+    std::vector<std::string> linesA;
+    std::vector<std::string> linesB;
+    xtun::TunnelBuilder builder;
+    {
+        builder.withLogHandler([&linesA](int level, std::string text) {
+            if (level == LIBXTUN_LOG_INFO) {
+                linesA.push_back(text);
+            }
+        });
+        auto a = std::get<xtun::Tunnel>(builder.build());
+
+        builder.withLogHandler([&linesB](int level, std::string text) {
+            if (level == LIBXTUN_LOG_INFO) {
+                linesB.push_back(text);
+            }
+        });
+        auto b = std::get<xtun::Tunnel>(builder.build());
+
+        a = std::move(b);
+        EXPECT_EQ(linesA, (std::vector<std::string> { "tunnel created", "tunnel freed" }));
+        EXPECT_EQ(linesB, (std::vector<std::string> { "tunnel created" }));
+    }
+    EXPECT_EQ(linesB, (std::vector<std::string> { "tunnel created", "tunnel freed" }));
 }

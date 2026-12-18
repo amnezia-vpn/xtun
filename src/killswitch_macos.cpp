@@ -46,13 +46,17 @@ namespace libxtun
         rules += "pass out quick to " + excludedTable + " no state\n";
         rules += "block return out quick to " + protectedTable + "\n";
 
-        if (libxtun_error rc = pf::loadRules(rules, ANCHOR); rc != LIBXTUN_OK) {
-            return rc;
+        if (const auto loaded = pf::loadRules(rules, ANCHOR); !loaded) {
+            m_log.error("killswitch: cannot load pf rules into anchor ", ANCHOR, ": ", loaded.error().text);
+            return loaded.error().code;
         }
 
-        if (libxtun_error rc = pf::enable(m_pfToken); rc != LIBXTUN_OK) {
-            pf::flushRules(ANCHOR);
-            return rc;
+        if (const auto enabled = pf::enable(m_pfToken); !enabled) {
+            m_log.error("killswitch: cannot enable pf: ", enabled.error().text);
+            if (const auto flushed = pf::flushRules(ANCHOR); !flushed) {
+                m_log.warning("killswitch: cannot remove pf rules from anchor ", ANCHOR, ": ", flushed.error().text);
+            }
+            return enabled.error().code;
         }
 
         return LIBXTUN_OK;
@@ -62,11 +66,14 @@ namespace libxtun
                                                 const std::vector<net::IpPrefix> &excludes,
                                                 const std::vector<net::IpAddress> &dnsServers)
     {
-        const auto replaceTable = [](const char *table, const std::vector<std::string> &entries) {
+        const auto replaceTable = [this](const char *table, const std::vector<std::string> &entries) {
             std::vector<std::string> args { "-a", ANCHOR, "-t", table, "-T", "replace" };
             args.insert(args.end(), entries.begin(), entries.end());
-            const auto result = pf::pfctl(args, {});
-            return result ? LIBXTUN_OK : result.error();
+            if (const auto result = pf::pfctl(args, {}); !result) {
+                m_log.error("killswitch: cannot update pf table ", table, ": ", result.error().text);
+                return result.error().code;
+            }
+            return LIBXTUN_OK;
         };
 
         const auto strings = [](const auto &items) {

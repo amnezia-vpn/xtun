@@ -18,6 +18,7 @@ static jmethodID g_XtunProxy_onSocketCreated;
 static jmethodID g_XtunProxy_onLog;
 static jmethodID g_XtunProxy_onStatus;
 static jmethodID g_XtunTunnel_createTun;
+static jmethodID g_XtunTunnel_onLog;
 
 static jfieldID g_XtunProxy_handle;
 
@@ -145,6 +146,43 @@ static void loghandler(const char *cstr, void *priv) {
         goto free_env;
 
     (*env)->CallVoidMethod(env, obj, g_XtunProxy_onLog, str);
+    if ((*env)->ExceptionCheck(env))
+        (*env)->ExceptionClear(env);
+
+    (*env)->DeleteLocalRef(env, str);
+free_env:
+    if (detached)
+        (*g_vm)->DetachCurrentThread(g_vm);
+}
+
+static void tunnelLoghandler(int level, const char *cstr, void *priv) {
+    jobject obj = priv;
+    JNIEnv *env;
+    jstring str;
+    int res;
+    int detached = 0;
+
+    if (obj == NULL)
+        return;
+
+    res = (*g_vm)->GetEnv(g_vm, (void**)&env, JNI_VERSION_1_6);
+    switch (res) {
+        case JNI_EDETACHED:
+            if ((*g_vm)->AttachCurrentThread(g_vm, &env, NULL) != JNI_OK)
+                return;
+            detached = 1;
+            break;
+        case JNI_OK:
+            break;
+        default:
+            return;
+    }
+
+    str = (*env)->NewStringUTF(env, cstr);
+    if (str == NULL)
+        goto free_env;
+
+    (*env)->CallVoidMethod(env, obj, g_XtunTunnel_onLog, (jint)level, str);
     if ((*env)->ExceptionCheck(env))
         (*env)->ExceptionClear(env);
 
@@ -340,6 +378,15 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
 
     g_XtunTunnel_createTun = method;
 
+    clazz = (*env)->FindClass(env, "org/amnezia/xtun/XtunTunnel$LogHandler");
+    if (clazz == NULL)
+        return JNI_ERR;
+    method = (*env)->GetMethodID(env, clazz, "onLog", "(ILjava/lang/String;)V");
+    if (method == NULL)
+        return JNI_ERR;
+
+    g_XtunTunnel_onLog = method;
+
     return JNI_VERSION_1_6;
 }
 
@@ -459,7 +506,7 @@ struct libxtun_jtunnel
     void *priv;
 };
 
-JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env, jclass c, jobject tunfactoryHandle, jobjectArray jifaddrs, jobjectArray jdns) {
+JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env, jclass c, jobject tunfactoryHandle, jobjectArray jifaddrs, jobjectArray jdns, jobject logHandler) {
     struct libxtun_jtunnel *jtunnel;
     struct libxtun_tunfactory factory;
     int res = -1;
@@ -477,16 +524,23 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
     }
 
     jtunnel->tunnel.handle = NULL;
+    jtunnel->tunnel.loghandler = tunnelLoghandler;
     jtunnel->priv = (*env)->NewGlobalRef(env, tunfactoryHandle);
     if (jtunnel->priv == NULL) {
         throwException(env, LIBXTUN_ERR_JNI_NOMEM);
         goto free_jtunnel;
     }
 
+    jtunnel->tunnel.loghandler_priv = (*env)->NewGlobalRef(env, logHandler);
+    if (jtunnel->tunnel.loghandler_priv == NULL) {
+        throwException(env, LIBXTUN_ERR_JNI_NOMEM);
+        goto free_priv;
+    }
+
     ifaddrs = toCStringList(env, jifaddrs);
     dns = ifaddrs != NULL ? toCStringList(env, jdns) : NULL;
     if (ifaddrs == NULL || dns == NULL) {
-        goto free_priv;
+        goto free_loghandler_priv;
     }
 
     factory.size = sizeof(struct libxtun_tunfactory);
@@ -506,6 +560,8 @@ JNIEXPORT jlong JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeInit(JNIEnv *env,
     if (res == 0) {
         return (jlong)jtunnel;
     }
+free_loghandler_priv:
+    (*env)->DeleteGlobalRef(env, jtunnel->tunnel.loghandler_priv);
 free_priv:
     (*env)->DeleteGlobalRef(env, jtunnel->priv);
 free_jtunnel:
@@ -522,6 +578,7 @@ JNIEXPORT void JNICALL Java_org_amnezia_xtun_XtunTunnel_nativeFree(JNIEnv *env, 
 
     libxtun_tunnel_free(&jtunnel->tunnel);
     (*env)->DeleteGlobalRef(env, jtunnel->priv);
+    (*env)->DeleteGlobalRef(env, jtunnel->tunnel.loghandler_priv);
     free(jtunnel);
 }
 

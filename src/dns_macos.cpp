@@ -1,5 +1,6 @@
 #include "dns_macos.h"
 #include "net/ip.h"
+#include "util/os_error.h"
 #include "util/spawn.h"
 #include "xtun.h"
 
@@ -46,13 +47,15 @@ namespace libxtun
         }
     }
 
-    std::unique_ptr<MacosDns> MacosDns::open(const std::string &ifName)
+    std::unique_ptr<MacosDns> MacosDns::open(const std::string &ifName, const Log &log)
     {
         CfRef<SCDynamicStoreRef> store(SCDynamicStoreCreate(kCFAllocatorDefault, CFSTR("xtun"), nullptr, nullptr));
         if (!store) {
+            log.warning("DNS: cannot open the system configuration store, DNS servers will not be set: ",
+                        osError(SCError()));
             return nullptr;
         }
-        return std::make_unique<MacosDns>(std::move(store), ifName);
+        return std::make_unique<MacosDns>(std::move(store), ifName, log);
     }
 
     libxtun_error MacosDns::applyResolvers(const std::vector<net::IpAddress> &resolvers)
@@ -73,6 +76,7 @@ namespace libxtun
         const CfRef<CFStringRef> ipv4Key = cfString(serviceKey(m_ifName, "IPv4"));
         const CfRef<CFStringRef> dnsKey = cfString(serviceKey(m_ifName, "DNS"));
         if (!ifName || !serverAddresses || !matchDomains || !ipv4 || !dns || !ipv4Key || !dnsKey) {
+            m_log.error("DNS: cannot build DNS settings for the TUN interface ", m_ifName);
             return LIBXTUN_ERR_DNS;
         }
 
@@ -80,8 +84,14 @@ namespace libxtun
         CFDictionarySetValue(dns.get(), CFSTR("ServerAddresses"), serverAddresses.get());
         CFDictionarySetValue(dns.get(), CFSTR("SupplementalMatchDomains"), matchDomains.get());
 
-        if (!SCDynamicStoreAddTemporaryValue(m_store.get(), ipv4Key.get(), ipv4.get())
-            || !SCDynamicStoreAddTemporaryValue(m_store.get(), dnsKey.get(), dns.get())) {
+        if (!SCDynamicStoreAddTemporaryValue(m_store.get(), ipv4Key.get(), ipv4.get())) {
+            m_log.error("DNS: cannot add a network service for the TUN interface ", m_ifName, ": ", osError(SCError()));
+            revert();
+            return LIBXTUN_ERR_DNS;
+        }
+        if (!SCDynamicStoreAddTemporaryValue(m_store.get(), dnsKey.get(), dns.get())) {
+            m_log.error("DNS: cannot set DNS servers to ", serverList(resolvers), " for the TUN interface ", m_ifName,
+                        ": ", osError(SCError()));
             revert();
             return LIBXTUN_ERR_DNS;
         }
@@ -103,6 +113,8 @@ namespace libxtun
 
     void MacosDns::flushResolverCache()
     {
-        spawn::run("/usr/bin/killall", { "-HUP", "mDNSResponder" }, {});
+        if (const auto result = spawn::run("/usr/bin/killall", { "-HUP", "mDNSResponder" }, {}); !result) {
+            m_log.warning("DNS: cannot flush the DNS cache: ", result.error().text);
+        }
     }
 }

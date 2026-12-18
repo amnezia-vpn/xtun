@@ -1,4 +1,5 @@
 #include "net/wfp.h"
+#include "util/log.h"
 #include "util/os.h"
 #include "util/random.h"
 
@@ -39,7 +40,7 @@ namespace
             m_ownerConfig.sublayerWeight = 1;
             m_ownerConfig.persistent = true;
 
-            auto ownerEngine = wfp::WfpEngine::open(m_ownerConfig);
+            auto ownerEngine = wfp::WfpEngine::open(m_ownerConfig, m_log);
             ASSERT_TRUE(ownerEngine);
             m_owner = std::move(ownerEngine).value();
             ASSERT_EQ(m_owner->addProvider(), LIBXTUN_OK);
@@ -51,7 +52,7 @@ namespace
             m_borrowerConfig.providerDesc = L"xtun Test Borrower";
             m_borrowerConfig.persistent = true;
             m_borrowerConfig.ownsSublayer = false;
-            auto borrowerEngine = wfp::WfpEngine::open(m_borrowerConfig);
+            auto borrowerEngine = wfp::WfpEngine::open(m_borrowerConfig, m_log);
             ASSERT_TRUE(borrowerEngine);
             m_borrower = std::move(borrowerEngine).value();
             ASSERT_EQ(m_borrower->addProvider(), LIBXTUN_OK);
@@ -71,6 +72,8 @@ namespace
 
         wfp::WfpConfig m_ownerConfig {};
         wfp::WfpConfig m_borrowerConfig {};
+        test::Logger m_logger;
+        const Log m_log { test::Logger::tunnelLog, &m_logger };
         std::unique_ptr<wfp::WfpEngine> m_owner;
         std::unique_ptr<wfp::WfpEngine> m_borrower;
     };
@@ -101,7 +104,7 @@ TEST_F(WfpOwnership, OwnerCleanupKeepsStaticFiltersAfterSessionClose)
 {
     ASSERT_EQ(m_owner->addFilter(FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWP_ACTION_PERMIT, 0, {}, L"Owner"), LIBXTUN_OK);
     ASSERT_EQ(m_borrower->addFilter(FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWP_ACTION_PERMIT, 0, {}, L"Borrower"), LIBXTUN_OK);
-    auto reopened = wfp::WfpEngine::open(m_borrowerConfig);
+    auto reopened = wfp::WfpEngine::open(m_borrowerConfig, m_log);
     ASSERT_TRUE(reopened);
     // Static filters stay after the session closes, as they do in HARD mode.
     m_borrower.reset();
@@ -124,7 +127,7 @@ TEST_F(WfpOwnership, ChecksSublayerOwnerNotWeight)
 {
     auto config = m_ownerConfig;
     config.provider = m_borrowerConfig.provider;
-    auto wrongOwner = wfp::WfpEngine::open(config);
+    auto wrongOwner = wfp::WfpEngine::open(config, m_log);
     ASSERT_TRUE(wrongOwner);
     EXPECT_NE(wrongOwner.value()->addSublayer(), LIBXTUN_OK);
 
@@ -132,7 +135,7 @@ TEST_F(WfpOwnership, ChecksSublayerOwnerNotWeight)
     // So the same owner with another weight still owns the sublayer.
     config = m_ownerConfig;
     ++config.sublayerWeight;
-    auto otherWeight = wfp::WfpEngine::open(config);
+    auto otherWeight = wfp::WfpEngine::open(config, m_log);
     ASSERT_TRUE(otherWeight);
     EXPECT_EQ(otherWeight.value()->addSublayer(), LIBXTUN_OK);
 }

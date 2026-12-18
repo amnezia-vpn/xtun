@@ -1,6 +1,7 @@
 #include <TargetConditionals.h>
 
 #include "tun_device_macos.h"
+#include "util/os_error.h"
 #include "util/scoped_fd.h"
 #include "xtun.h"
 
@@ -39,6 +40,7 @@ namespace libxtun
 #if TARGET_OS_OSX
         int fd = ::socket(AF_SYSTEM, SOCK_DGRAM, SYSPROTO_CONTROL);
         if (fd < 0) {
+            m_log.error("TUN: cannot open a utun control socket: ", osError(errno));
             return LIBXTUN_ERR_DRIVER_UNAVAILABLE;
         }
 
@@ -48,7 +50,9 @@ namespace libxtun
         std::memset(&ctlInfo, 0, sizeof(ctlInfo));
         std::strncpy(ctlInfo.ctl_name, UTUN_CONTROL_NAME, sizeof(ctlInfo.ctl_name) - 1);
         if (::ioctl(fd, CTLIOCGINFO, &ctlInfo) < 0) {
+            const int error = errno;
             ::close(fd);
+            m_log.error("TUN: cannot find the utun kernel control: ", osError(error));
             return LIBXTUN_ERR_DRIVER_UNAVAILABLE;
         }
 
@@ -61,7 +65,9 @@ namespace libxtun
         sc.sc_unit = 0;
 
         if (::connect(fd, reinterpret_cast<struct sockaddr *>(&sc), sizeof(sc)) < 0) {
+            const int error = errno;
             ::close(fd);
+            m_log.error("TUN: cannot create a utun interface: ", osError(error));
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
         ::fcntl(fd, F_SETFD, FD_CLOEXEC);
@@ -72,7 +78,9 @@ namespace libxtun
         char ifname[IFNAMSIZ];
         socklen_t ifnameLen = sizeof(ifname);
         if (::getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, ifname, &ifnameLen) < 0) {
+            const int error = errno;
             closeTun();
+            m_log.error("TUN: cannot read the name of the new utun interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         m_name = ifname;
@@ -89,12 +97,16 @@ namespace libxtun
         char ifname[IFNAMSIZ];
         socklen_t ifnameLen = sizeof(ifname);
         if (::getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME, ifname, &ifnameLen) < 0) {
+            m_log.error("TUN: the fd from the TUN factory is not a utun socket: ", osError(errno));
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
         m_name = ifname;
 
         ScopedFd sock(::socket(AF_INET, SOCK_DGRAM, 0));
         if (sock.get() < 0) {
+            const int error = errno;
+            m_log.error("TUN: cannot open a socket to read the state of the TUN interface \"", m_name,
+                        "\": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ::fcntl(sock.get(), F_SETFD, FD_CLOEXEC);
@@ -103,9 +115,12 @@ namespace libxtun
         std::memset(&ifr, 0, sizeof(ifr));
         std::strncpy(ifr.ifr_name, ifname, IFNAMSIZ - 1);
         if (::ioctl(sock.get(), SIOCGIFFLAGS, &ifr) < 0) {
+            const int error = errno;
+            m_log.error("TUN: cannot read the state of the TUN interface \"", m_name, "\": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         if ((ifr.ifr_flags & IFF_UP) == 0) {
+            m_log.error("TUN: the TUN interface \"", m_name, "\" from the TUN factory is not up");
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
         m_up = true;
@@ -280,6 +295,8 @@ namespace libxtun
 
         m_monitorFd = ::socket(AF_ROUTE, SOCK_RAW, AF_UNSPEC);
         if (m_monitorFd < 0) {
+            m_log.warning("TUN: cannot open a routing socket to watch link state, MTU and route changes: ",
+                          osError(errno));
             m_listener = nullptr;
             return;
         }
@@ -322,6 +339,7 @@ namespace libxtun
 #if TARGET_OS_OSX
         m_ifIndex = static_cast<int>(::if_nametoindex(m_name.c_str()));
         if (m_ifIndex == 0) {
+            m_log.error("TUN: cannot find the interface index of \"", m_name, "\"");
             closeTun();
             return LIBXTUN_ERR_SYSTEM;
         }
@@ -329,6 +347,7 @@ namespace libxtun
 
         int cancelPipe[2];
         if (::pipe(cancelPipe) < 0) {
+            m_log.error("TUN: cannot prepare reading packets from the TUN interface: ", osError(errno));
             closeTun();
             return LIBXTUN_ERR_SYSTEM;
         }

@@ -38,12 +38,12 @@ namespace libxtun
     class LinuxDns final : public Dns
     {
     public:
-        LinuxDns(std::unique_ptr<sd_bus, SdBusDeleter> bus, int ifIndex) noexcept
-            : m_bus(std::move(bus)), m_ifIndex(ifIndex)
+        LinuxDns(std::unique_ptr<sd_bus, SdBusDeleter> bus, int ifIndex, const Log &log) noexcept
+            : m_bus(std::move(bus)), m_ifIndex(ifIndex), m_log(log)
         {
         }
 
-        static std::unique_ptr<LinuxDns> open(int ifIndex);
+        static std::unique_ptr<LinuxDns> open(int ifIndex, const Log &log);
 
     protected:
         libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) override;
@@ -54,6 +54,7 @@ namespace libxtun
 
         std::unique_ptr<sd_bus, SdBusDeleter> m_bus;
         int m_ifIndex = -1;
+        const Log &m_log;
     };
 }
 

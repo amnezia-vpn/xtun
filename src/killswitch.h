@@ -1,6 +1,7 @@
 #ifndef LIBXTUN_KILLSWITCH_H
 #define LIBXTUN_KILLSWITCH_H
 
+#include "log.h"
 #include "net/ip.h"
 #include "util/noncopyable.h"
 #include "xtun.h"
@@ -22,7 +23,7 @@ namespace libxtun
         libxtun_error protect(const std::vector<net::IpPrefix> &routes, const std::vector<net::IpPrefix> &excludes,
                               const std::vector<net::IpAddress> &resolvers);
 
-        static std::unique_ptr<Killswitch> create(libxtun_killswitch_mode mode, int macosGroup = -1,
+        static std::unique_ptr<Killswitch> create(libxtun_killswitch_mode mode, const Log &log, int macosGroup = -1,
                                                   std::vector<net::IpAddress> dnsExceptions = {},
                                                   bool splitTunnel = false);
 

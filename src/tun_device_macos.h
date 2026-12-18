@@ -11,6 +11,10 @@ namespace libxtun
     class MacosTunDevice final : public TunDevice
     {
     public:
+        explicit MacosTunDevice(const Log &log) : m_log(log)
+        {
+        }
+
         libxtun_error open() override;
         libxtun_error adoptFd(int fd) override;
         libxtun_error adoptName(const char *name) override;
@@ -36,6 +40,7 @@ namespace libxtun
         void closeTun() noexcept;
         void monitorLoop() noexcept;
 
+        const Log &m_log;
         int m_tunFd = -1;
         std::string m_name;
         int m_ifIndex = -1;

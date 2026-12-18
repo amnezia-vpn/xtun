@@ -27,12 +27,12 @@ namespace libxtun
     class MacosDns final : public Dns
     {
     public:
-        MacosDns(CfRef<SCDynamicStoreRef> store, std::string ifName) noexcept
-            : m_store(std::move(store)), m_ifName(std::move(ifName))
+        MacosDns(CfRef<SCDynamicStoreRef> store, std::string ifName, const Log &log) noexcept
+            : m_store(std::move(store)), m_ifName(std::move(ifName)), m_log(log)
         {
         }
 
-        static std::unique_ptr<MacosDns> open(const std::string &ifName);
+        static std::unique_ptr<MacosDns> open(const std::string &ifName, const Log &log);
 
     protected:
         libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) override;
@@ -43,6 +43,7 @@ namespace libxtun
 
         CfRef<SCDynamicStoreRef> m_store;
         std::string m_ifName;
+        const Log &m_log;
     };
 }
 

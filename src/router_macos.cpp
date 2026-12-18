@@ -1,4 +1,5 @@
 #include "router_macos.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <cerrno>
@@ -47,6 +48,24 @@ namespace
         }
     }
 
+    std::string routeText(int family, const unsigned char *dst, int prefix, const void *gw, int flags, unsigned index)
+    {
+        char text[INET6_ADDRSTRLEN] = {};
+        ::inet_ntop(family, dst, text, sizeof(text));
+        std::string route = std::string(text) + "/" + std::to_string(prefix);
+        if ((flags & RTF_GATEWAY) == 0) {
+            return route + " through the TUN interface";
+        }
+        const void *gateway = family == AF_INET
+                ? static_cast<const void *>(&static_cast<const struct sockaddr_in *>(gw)->sin_addr)
+                : static_cast<const void *>(&static_cast<const struct sockaddr_in6 *>(gw)->sin6_addr);
+        ::inet_ntop(family, gateway, text, sizeof(text));
+        route += " via gateway " + std::string(text);
+        if (index != 0) {
+            route += " (ifindex " + std::to_string(index) + ")";
+        }
+        return route + " outside the VPN";
+    }
 }
 
 namespace libxtun
@@ -56,6 +75,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
+            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -63,27 +83,40 @@ namespace libxtun
         std::strncpy(ifr.ifr_name, m_ifname.c_str(), IFNAMSIZ - 1);
         ifr.ifr_mtu = mtu;
         int rc = ::ioctl(fd, SIOCSIFMTU, &ifr);
+        const int error = errno;
         ::close(fd);
-        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+        if (rc < 0) {
+            m_log.error("interface: cannot set MTU ", mtu, " on the TUN interface: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        return LIBXTUN_OK;
     }
 
     libxtun_error MacosRouter::setUp()
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
+            m_log.error("interface: cannot open a socket to bring the TUN interface up: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
         std::memset(&ifr, 0, sizeof(ifr));
         std::strncpy(ifr.ifr_name, m_ifname.c_str(), IFNAMSIZ - 1);
         if (::ioctl(fd, SIOCGIFFLAGS, &ifr) < 0) {
+            const int error = errno;
             ::close(fd);
+            m_log.error("interface: cannot read flags of the TUN interface ", m_ifname, ": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
         int rc = ::ioctl(fd, SIOCSIFFLAGS, &ifr);
+        const int error = errno;
         ::close(fd);
-        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+        if (rc < 0) {
+            m_log.error("interface: cannot bring the TUN interface ", m_ifname, " up: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        return LIBXTUN_OK;
     }
 
     libxtun_error MacosRouter::addAddress(const net::IpPrefix &prefix)
@@ -93,6 +126,9 @@ namespace libxtun
         if (prefix.address().family() == AF_INET) {
             int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_IP);
             if (fd < 0) {
+                const int error = errno;
+                m_log.error("interface: cannot open an IPv4 socket to add address ", prefix.toString(),
+                            " to the TUN interface: ", osError(error));
                 return LIBXTUN_ERR_SYSTEM;
             }
             struct ifaliasreq ifra;
@@ -107,12 +143,21 @@ namespace libxtun
             std::memcpy(&dst->sin_addr, octets.data(), 4);
             std::memset(&mask->sin_addr, 0xff, sizeof(mask->sin_addr));
             int rc = ::ioctl(fd, SIOCAIFADDR, &ifra);
+            const int error = errno;
             ::close(fd);
-            return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+            if (rc < 0) {
+                m_log.error("interface: cannot add IPv4 address ", prefix.toString(),
+                            " to the TUN interface: ", osError(error));
+                return LIBXTUN_ERR_SYSTEM;
+            }
+            return LIBXTUN_OK;
         }
 
         int fd = ::socket(AF_INET6, SOCK_DGRAM, IPPROTO_IP);
         if (fd < 0) {
+            const int error = errno;
+            m_log.error("interface: cannot open an IPv6 socket to add address ", prefix.toString(),
+                        " to the TUN interface: ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct in6_aliasreq ifra;
@@ -127,8 +172,14 @@ namespace libxtun
         ifra.ifra_lifetime.ia6t_vltime = 0xffffffff;
         ifra.ifra_lifetime.ia6t_pltime = 0xffffffff;
         int rc = ::ioctl(fd, SIOCAIFADDR_IN6, &ifra);
+        const int error = errno;
         ::close(fd);
-        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+        if (rc < 0) {
+            m_log.error("interface: cannot add IPv6 address ", prefix.toString(),
+                        " to the TUN interface: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        return LIBXTUN_OK;
     }
 
     libxtun_error MacosRouter::rtSend(int family, const unsigned char *dst, int prefix, const void *gw, unsigned gwLen,
@@ -188,6 +239,14 @@ namespace libxtun
 
         int fd = ::socket(PF_ROUTE, SOCK_RAW, 0);
         if (fd < 0) {
+            const int error = errno;
+            const std::string message = std::string("route: cannot open a routing socket to ") + (add ? "add" : "remove")
+                    + " route to " + routeText(family, dst, prefix, gw, flags, index) + ": " + osError(error);
+            if (add) {
+                m_log.error(message);
+            } else {
+                m_log.warning(message);
+            }
             return LIBXTUN_ERR_SYSTEM;
         }
         ::shutdown(fd, SHUT_RD);
@@ -203,6 +262,13 @@ namespace libxtun
         }
         if (!add && e == ESRCH) {
             return LIBXTUN_OK;
+        }
+        const std::string message = std::string("route: cannot ") + (add ? "add" : "remove") + " route to "
+                + routeText(family, dst, prefix, gw, flags, index) + ": " + osError(e);
+        if (add) {
+            m_log.error(message);
+        } else {
+            m_log.warning(message);
         }
         return LIBXTUN_ERR_SYSTEM;
     }
@@ -390,11 +456,20 @@ namespace libxtun
     {
         int mib[6] = { CTL_NET, PF_ROUTE, 0, family, NET_RT_FLAGS, RTF_GATEWAY };
         size_t need = 0;
-        if (::sysctl(mib, 6, nullptr, &need, nullptr, 0) < 0 || need == 0) {
+        if (::sysctl(mib, 6, nullptr, &need, nullptr, 0) < 0) {
+            const int error = errno;
+            m_log.warning("uplink: cannot read the size of the ", family == AF_INET ? "IPv4" : "IPv6",
+                          " routing table, routes outside the VPN will not be added: ", osError(error));
+            return {};
+        }
+        if (need == 0) {
             return {};
         }
         std::vector<char> buf(need);
         if (::sysctl(mib, 6, buf.data(), &need, nullptr, 0) < 0) {
+            const int error = errno;
+            m_log.warning("uplink: cannot read the ", family == AF_INET ? "IPv4" : "IPv6",
+                          " routing table, routes outside the VPN will not be added: ", osError(error));
             return {};
         }
 
@@ -488,7 +563,13 @@ namespace libxtun
             return;
         }
 
-        ::setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &idx, sizeof(idx));
-        ::setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, sizeof(idx));
+        const bool boundV6 = ::setsockopt(fd, IPPROTO_IPV6, IPV6_BOUND_IF, &idx, sizeof(idx)) == 0;
+        const int errorV6 = errno;
+        const bool boundV4 = ::setsockopt(fd, IPPROTO_IP, IP_BOUND_IF, &idx, sizeof(idx)) == 0;
+        const int errorV4 = errno;
+        if (!boundV6 && !boundV4) {
+            m_log.warning("socket: cannot bind a proxy socket to the internet interface (ifindex ", idx,
+                          "): ", osError(errorV6), " for IPv6, ", osError(errorV4), " for IPv4");
+        }
     }
 }

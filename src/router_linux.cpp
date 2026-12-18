@@ -1,6 +1,7 @@
 #include "router_linux.h"
 
 #include "fwmark.h"
+#include "util/os_error.h"
 #include "xtun.h"
 
 #include <cerrno>
@@ -93,6 +94,7 @@ namespace libxtun
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) {
+            m_log.error("interface: cannot open a socket to set MTU on the TUN interface: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
@@ -100,27 +102,40 @@ namespace libxtun
         std::strncpy(ifr.ifr_name, m_ifname.c_str(), IFNAMSIZ - 1);
         ifr.ifr_mtu = mtu;
         int rc = ::ioctl(fd, SIOCSIFMTU, &ifr);
+        const int error = errno;
         ::close(fd);
-        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+        if (rc < 0) {
+            m_log.error("interface: cannot set MTU ", mtu, " on the TUN interface: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        return LIBXTUN_OK;
     }
 
     libxtun_error LinuxRouter::setUp()
     {
         int fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
         if (fd < 0) {
+            m_log.error("interface: cannot open a socket to bring the TUN interface up: ", osError(errno));
             return LIBXTUN_ERR_SYSTEM;
         }
         struct ifreq ifr;
         std::memset(&ifr, 0, sizeof(ifr));
         std::strncpy(ifr.ifr_name, m_ifname.c_str(), IFNAMSIZ - 1);
         if (::ioctl(fd, SIOCGIFFLAGS, &ifr) < 0) {
+            const int error = errno;
             ::close(fd);
+            m_log.error("interface: cannot read flags of the TUN interface ", m_ifname, ": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ifr.ifr_flags |= IFF_UP | IFF_RUNNING;
         int rc = ::ioctl(fd, SIOCSIFFLAGS, &ifr);
+        const int error = errno;
         ::close(fd);
-        return rc < 0 ? LIBXTUN_ERR_SYSTEM : LIBXTUN_OK;
+        if (rc < 0) {
+            m_log.error("interface: cannot bring the TUN interface ", m_ifname, " up: ", osError(error));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        return LIBXTUN_OK;
     }
 
     libxtun_error LinuxRouter::updateAddress(const net::IpPrefix &prefix, bool add)
@@ -149,6 +164,12 @@ namespace libxtun
         addAttr(&req.nlh, IFA_ADDRESS, octets.data(), static_cast<int>(octets.size()));
         
         if (int rc = nlSend(&req.nlh); rc != 0) {
+            if (add) {
+                m_log.error("interface: cannot add address ", prefix.toString(), " to the TUN interface: ", osError(-rc));
+            } else {
+                m_log.warning("interface: cannot remove address ", prefix.toString(),
+                              " from the TUN interface: ", osError(-rc));
+            }
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -187,6 +208,13 @@ namespace libxtun
         addAttr(&req.nlh, RTA_OIF, &oif, sizeof(oif));
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
+            if (add) {
+                m_log.error("route: cannot add route to ", prefix.toString(),
+                            " through the TUN interface: ", osError(-rc));
+            } else {
+                m_log.warning("route: cannot remove route to ", prefix.toString(),
+                              " through the TUN interface: ", osError(-rc));
+            }
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -237,6 +265,10 @@ namespace libxtun
         }
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
+            if (add) {
+                m_log.error("route: cannot add ", family == AF_INET6 ? "IPv6" : "IPv4", " routing rule with priority ",
+                            priority, dst != nullptr ? " for " + dst->toString() : "", ": ", osError(-rc));
+            }
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -348,6 +380,8 @@ namespace libxtun
     void LinuxRouter::protectSocket(int fd)
     {
         unsigned mark = PROXY_FWMARK;
-        ::setsockopt(fd, SOL_SOCKET, SO_MARK, &mark, sizeof(mark));
+        if (::setsockopt(fd, SOL_SOCKET, SO_MARK, &mark, sizeof(mark)) != 0) {
+            m_log.warning("socket: cannot mark a proxy socket to send it outside the VPN: ", osError(errno));
+        }
     }
 }

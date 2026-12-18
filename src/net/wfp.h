@@ -1,6 +1,7 @@
 #ifndef LIBXTUN_NET_WFP_H
 #define LIBXTUN_NET_WFP_H
 
+#include "log.h"
 #include "util/noncopyable.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -62,9 +63,10 @@ namespace libxtun::wfp
         private:
             HANDLE m_engine = nullptr;
             libxtun_error m_status = LIBXTUN_OK;
+            const Log &m_log;
         };
 
-        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config);
+        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config, const Log &log);
 
         libxtun_error addProvider() noexcept;
         libxtun_error addSublayer() noexcept;
@@ -77,13 +79,16 @@ namespace libxtun::wfp
         libxtun_error cleanup();
 
     private:
-        explicit WfpEngine(const WfpConfig config) : m_config(config) {}
+        WfpEngine(const WfpConfig config, const Log &log) : m_config(config), m_log(log)
+        {
+        }
 
         libxtun_error checkSublayer(bool allowMissing = false) noexcept;
         ResultXtun<std::vector<FilterInfo>> getInstalledFilters(const GUID &sublayer);
 
         HANDLE m_engine = nullptr;
         WfpConfig m_config;
+        const Log &m_log;
     };
 }
 #endif

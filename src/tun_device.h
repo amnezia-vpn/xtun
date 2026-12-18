@@ -1,6 +1,7 @@
 #ifndef LIBXTUN_TUN_DEVICE_H
 #define LIBXTUN_TUN_DEVICE_H
 
+#include "log.h"
 #include "tunnel_io.h" // IWYU pragma: keep
 #include "xtun.h"
 
@@ -46,7 +47,7 @@ namespace libxtun
         virtual void stopMonitor() noexcept = 0;
     };
 
-    std::unique_ptr<TunDevice> createTunDevice();
+    std::unique_ptr<TunDevice> createTunDevice(const Log &log);
 }
 
 #endif // LIBXTUN_TUN_DEVICE_H

@@ -1,6 +1,7 @@
 #ifndef ROUTER_H
 #define ROUTER_H
 
+#include "log.h"
 #include "net/ip.h"
 #include "xtun.h"
 
@@ -36,7 +37,7 @@ namespace libxtun
         virtual void protectSocket(int fd) = 0;
         virtual void onRouteChanged() {}
 
-        static std::unique_ptr<Router> create(RouterListener &listener);
+        static std::unique_ptr<Router> create(RouterListener &listener, const Log &log);
 
     protected:
         virtual libxtun_error addProxyRoutes(const std::vector<net::IpPrefix> &routes,
