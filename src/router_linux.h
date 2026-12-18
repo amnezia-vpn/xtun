@@ -35,7 +35,7 @@ namespace libxtun
         libxtun_error updateRule(bool add, int family, bool invert, uint32_t fwmark, uint32_t table,
                                  int suppressPrefixLen, uint32_t priority, const net::IpPrefix *dst = nullptr);
 
-        const Log m_log;
+        const Log &m_log;
         std::recursive_mutex m_mtx;
         int m_ifindex = -1;
         std::string m_ifname;

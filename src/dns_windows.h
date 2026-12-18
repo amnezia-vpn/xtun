@@ -20,7 +20,7 @@ namespace libxtun
     class WindowsDns final : public Dns
     {
     public:
-        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings, const Log &log = {}) noexcept
+        WindowsDns(int ifIndex, const GUID &guid, SetInterfaceDnsSettingsFn setSettings, const Log &log) noexcept
             : m_ifIndex(ifIndex), m_guid(guid), m_setSettings(setSettings), m_log(log)
         {
         }
@@ -38,7 +38,7 @@ namespace libxtun
         int m_ifIndex = 0;
         GUID m_guid {};
         SetInterfaceDnsSettingsFn m_setSettings = nullptr;
-        const Log m_log;
+        const Log &m_log;
     };
 }
 

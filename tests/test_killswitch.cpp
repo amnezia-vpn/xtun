@@ -36,7 +36,7 @@ namespace libxtun::test
 {
     std::unique_ptr<Killswitch> KillswitchEnv::create(libxtun_killswitch_mode mode) const
     {
-        std::unique_ptr<Killswitch> killswitch = Killswitch::create(mode);
+        std::unique_ptr<Killswitch> killswitch = Killswitch::create(mode, m_log);
         if (killswitch == nullptr) {
             ADD_FAILURE() << "Killswitch::create returned nothing";
             return nullptr;

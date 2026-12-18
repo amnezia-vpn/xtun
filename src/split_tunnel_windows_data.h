@@ -73,11 +73,11 @@ namespace libxtun::split
 
     // Check that a UTF-8 path points to an existing local EXE file.
     // Return its full Windows system path in UTF-16.
-    ResultXtun<std::wstring> executablePath(std::string_view text, const Log &log = {});
+    ResultXtun<std::wstring> executablePath(std::string_view text, const Log &log);
 
     // Check and convert a NULL-terminated list of UTF-8 EXE paths.
     // Remove duplicates ignoring case; NULL or an empty list gives an empty result.
-    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log = {});
+    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log);
 
     // Pack native UTF-16 EXE paths into the byte buffer used by the driver.
     ResultXtun<std::vector<std::byte>> packApps(std::span<const std::wstring> paths);
@@ -94,7 +94,7 @@ namespace libxtun::split
     // Processes started after we began reading the process list have no saved
     // path or parent information here.
     // packProcesses() later checks whether each parent exists and is older.
-    ResultXtun<std::vector<Process>> snapshotProcesses(const Log &log = {});
+    ResultXtun<std::vector<Process>> snapshotProcesses(const Log &log);
 }
 
 #endif // LIBXTUN_SPLIT_TUNNEL_WINDOWS_DATA_H

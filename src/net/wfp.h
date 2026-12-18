@@ -63,10 +63,10 @@ namespace libxtun::wfp
         private:
             HANDLE m_engine = nullptr;
             libxtun_error m_status = LIBXTUN_OK;
-            const Log m_log;
+            const Log &m_log;
         };
 
-        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config, const Log &log = {});
+        static ResultXtun<std::unique_ptr<WfpEngine>> open(WfpConfig config, const Log &log);
 
         libxtun_error addProvider() noexcept;
         libxtun_error addSublayer() noexcept;
@@ -88,7 +88,7 @@ namespace libxtun::wfp
 
         HANDLE m_engine = nullptr;
         WfpConfig m_config;
-        const Log m_log;
+        const Log &m_log;
     };
 }
 #endif
