@@ -89,28 +89,28 @@ namespace libxtun
         if (!ifAddrs) {
             return fail(ifAddrs.error());
         }
-        auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name, log);
+        auto tun = std::unique_ptr<Tunnel>(new Tunnel(std::move(log)));
+        auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name, tun->m_log);
         if (!appSplitTunnel) {
-            log.error("create: app split failed: ", libxtun_strerror(appSplitTunnel.error()));
+            tun->m_log.error("create: app split failed: ", libxtun_strerror(appSplitTunnel.error()));
             return fail(appSplitTunnel.error());
         }
 
-        auto tun = std::unique_ptr<Tunnel>(new Tunnel(log));
         tun->m_dnsDefaults = std::move(dnsDefaults).value();
         tun->m_addrs = std::move(ifAddrs).value();
-        tun->m_device = createTunDevice(log);
-        tun->m_router = Router::create(*tun, log);
+        tun->m_device = createTunDevice(tun->m_log);
+        tun->m_router = Router::create(*tun, tun->m_log);
         tun->m_splitTunnel = std::move(appSplitTunnel).value();
         // With exclusions, KillSwitch puts its filters into the driver's WFP sublayer.
-        tun->m_killswitch = Killswitch::create(opts.killswitch_mode, opts.macos_group, std::move(dnsExceptions).value(),
-                                               tun->m_splitTunnel != nullptr, log);
+        tun->m_killswitch = Killswitch::create(opts.killswitch_mode, tun->m_log, opts.macos_group,
+                                               std::move(dnsExceptions).value(), tun->m_splitTunnel != nullptr);
 
         auto &dev = tun->m_device;
         auto &router = tun->m_router;
         auto &killswitch = tun->m_killswitch;
 
         if (auto rc = dev->open(); rc != LIBXTUN_OK) {
-            log.error("create: open TUN failed: ", libxtun_strerror(rc));
+            tun->m_log.error("create: open TUN failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
         if (opts.mtu > 0) {
@@ -123,19 +123,19 @@ namespace libxtun
         tun->emit(dev->up() ? ProxyEvent::Up : ProxyEvent::Down);
 
         if (auto rc = router->configureInterface(dev->name(), dev->ifIndex(), tun->m_addrs); rc != LIBXTUN_OK) {
-            log.error("create: configure interface failed: ", libxtun_strerror(rc));
+            tun->m_log.error("create: configure interface failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
 
         if (auto rc = killswitch->update(dev->ifIndex(), dev->name())) {
-            log.error("create: killswitch failed: ", libxtun_strerror(rc));
+            tun->m_log.error("create: killswitch failed: ", libxtun_strerror(rc));
             return fail(rc);
         }
 
-        tun->m_dns = Dns::create(dev->ifIndex(), dev->name(), log);
+        tun->m_dns = Dns::create(dev->ifIndex(), dev->name(), tun->m_log);
 
-        log.info("tunnel created: ", dev->name(), ", ifindex ", dev->ifIndex(), ", MTU ", tun->m_defaultMtu,
-                 ", killswitch ", killswitchModeName(opts.killswitch_mode));
+        tun->m_log.info("tunnel created: ", dev->name(), ", ifindex ", dev->ifIndex(), ", MTU ", tun->m_defaultMtu,
+                        ", killswitch ", killswitchModeName(opts.killswitch_mode));
         return tun;
     }
 
@@ -153,11 +153,11 @@ namespace libxtun
             return fail(LIBXTUN_ERR_INVALID_ARGS);
         }
 
-        auto tun = std::unique_ptr<Tunnel>(new Tunnel(log));
+        auto tun = std::unique_ptr<Tunnel>(new Tunnel(std::move(log)));
         tun->m_tunfactory = tunfactory;
         tun->m_addrs = std::move(ifaddrs);
         tun->m_dnsDefaults = std::move(defaultDns);
-        log.info("tunnel created with TUN factory");
+        tun->m_log.info("tunnel created with TUN factory");
         return tun;
     }
 

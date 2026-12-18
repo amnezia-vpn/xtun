@@ -48,7 +48,7 @@ namespace libxtun
         libxtun_error updateUplinkRoutes(int family, const Uplink &uplink, bool add);
         Uplink getGatewayAndIface(int family);
 
-        const Log m_log;
+        const Log &m_log;
         std::recursive_mutex m_mtx;
         int m_ifindex = -1;
         std::string m_ifname;

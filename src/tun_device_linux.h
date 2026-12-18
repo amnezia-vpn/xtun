@@ -40,7 +40,7 @@ namespace libxtun
         void closeTun() noexcept;
         void monitorLoop() noexcept;
 
-        const Log m_log;
+        const Log &m_log;
         int m_tunFd = -1;
         std::string m_name;
         int m_ifIndex = -1;
