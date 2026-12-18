@@ -29,7 +29,7 @@ namespace libxtun::test
     constexpr std::uint16_t DNS_TLS_PORT = 853;
     constexpr auto TCP_REJECTION_WAIT = std::chrono::milliseconds(50);
 #if defined(__APPLE__)
-    constexpr auto UDP_REJECTION_WAIT = std::chrono::milliseconds(50);
+    constexpr auto UDP_REJECTION_WAIT = std::chrono::milliseconds(100);
 #else
     constexpr auto UDP_REJECTION_WAIT = std::chrono::milliseconds(0);
 #endif

@@ -109,7 +109,8 @@ namespace libxtun::test
 
         const std::string index = std::to_string(*tunnel);
         return std::ranges::all_of(routes, [&index](const std::string &route) {
-            return internal::netsh({ "interface", "ipv4", "delete", "route", "prefix=" + route, "interface=" + index,
+            const char *family = route.find(':') == std::string::npos ? "ipv4" : "ipv6";
+            return internal::netsh({ "interface", family, "delete", "route", "prefix=" + route, "interface=" + index,
                                      "store=active" });
         });
     }

@@ -38,6 +38,8 @@ namespace libxtun
 
         libxtun_error setUp();
         libxtun_error addAddress(const net::IpPrefix &prefix);
+        libxtun_error addV4Address(const unsigned char *octets);
+        libxtun_error addV6Address(const unsigned char *octets);
         libxtun_error rtSend(int family, const unsigned char *dst, int prefix, const void *gw, unsigned gwLen,
                              int flags, unsigned index, bool add);
         libxtun_error updateRoute(int family, const unsigned char *dst, int prefix, bool add);
