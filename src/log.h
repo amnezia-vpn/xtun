@@ -14,7 +14,6 @@ namespace libxtun
     public:
         using Handler = void (*)(int level, const char *message, void *priv);
 
-        Log() = default;
         Log(Handler handler, void *priv) : m_handler(handler), m_priv(priv)
         {
         }

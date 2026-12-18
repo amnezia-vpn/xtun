@@ -34,7 +34,7 @@ namespace libxtun
 
     private:
         int m_group = -1;
-        const Log m_log;
+        const Log &m_log;
         std::uint64_t m_pfToken = 0;
     };
 }

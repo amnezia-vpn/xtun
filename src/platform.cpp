@@ -97,9 +97,8 @@ namespace libxtun
 #endif
     }
 
-    std::unique_ptr<Killswitch> Killswitch::create(libxtun_killswitch_mode mode, int macosGroup,
-                                                   std::vector<net::IpAddress> dnsExceptions, bool splitTunnel,
-                                                   const Log &log)
+    std::unique_ptr<Killswitch> Killswitch::create(libxtun_killswitch_mode mode, const Log &log, int macosGroup,
+                                                   std::vector<net::IpAddress> dnsExceptions, bool splitTunnel)
     {
 #if defined(__linux__) && !defined(__ANDROID__)
         (void)macosGroup;
@@ -110,7 +109,7 @@ namespace libxtun
         return std::make_unique<MacosKillswitch>(mode, macosGroup, std::move(dnsExceptions), log);
 #elif defined(_WIN32)
         (void)macosGroup;
-        return std::make_unique<WindowsKillswitch>(mode, std::move(dnsExceptions), splitTunnel, log);
+        return std::make_unique<WindowsKillswitch>(mode, std::move(dnsExceptions), log, splitTunnel);
 #else
         (void)mode;
         (void)macosGroup;

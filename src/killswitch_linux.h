@@ -34,7 +34,7 @@ namespace libxtun
         std::vector<net::IpPrefix> m_prefixes;
         std::vector<net::IpPrefix> m_excludes;
         std::vector<net::IpAddress> m_dnsServers;
-        const Log m_log;
+        const Log &m_log;
     };
 }
 #endif

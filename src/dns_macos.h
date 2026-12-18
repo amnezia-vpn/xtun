@@ -43,7 +43,7 @@ namespace libxtun
 
         CfRef<SCDynamicStoreRef> m_store;
         std::string m_ifName;
-        const Log m_log;
+        const Log &m_log;
     };
 }
 

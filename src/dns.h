@@ -20,7 +20,7 @@ namespace libxtun
         libxtun_error apply(const std::vector<net::IpAddress> &resolvers);
         void revert() noexcept;
 
-        static std::unique_ptr<Dns> create(int ifIndex, const std::string &ifName, const Log &log = {});
+        static std::unique_ptr<Dns> create(int ifIndex, const std::string &ifName, const Log &log);
 
     protected:
         virtual libxtun_error applyResolvers(const std::vector<net::IpAddress> &resolvers) = 0;

@@ -18,9 +18,9 @@ namespace libxtun::test
     {
         constexpr const char *TUN_DEV = "kstun0";
 
-        void cleanup()
+        void cleanup(const Log &log)
         {
-            Killswitch::create(LIBXTUN_KILLSWITCH_MODE_DISABLED)->update(0, {});
+            Killswitch::create(LIBXTUN_KILLSWITCH_MODE_DISABLED, log)->update(0, {});
         }
     }
 
@@ -39,13 +39,13 @@ namespace libxtun::test
         }
 
         m_ifName = TUN_DEV;
-        cleanup();
+        cleanup(m_log);
     }
 
     KillswitchEnv::~KillswitchEnv()
     {
         if (m_skipReason.empty()) {
-            cleanup();
+            cleanup(m_log);
         }
     }
 

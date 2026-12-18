@@ -23,9 +23,9 @@ namespace libxtun
         libxtun_error protect(const std::vector<net::IpPrefix> &routes, const std::vector<net::IpPrefix> &excludes,
                               const std::vector<net::IpAddress> &resolvers);
 
-        static std::unique_ptr<Killswitch> create(libxtun_killswitch_mode mode, int macosGroup = -1,
+        static std::unique_ptr<Killswitch> create(libxtun_killswitch_mode mode, const Log &log, int macosGroup = -1,
                                                   std::vector<net::IpAddress> dnsExceptions = {},
-                                                  bool splitTunnel = false, const Log &log = {});
+                                                  bool splitTunnel = false);
 
     protected:
         Killswitch(libxtun_killswitch_mode mode, std::vector<net::IpAddress> dnsExceptions) noexcept

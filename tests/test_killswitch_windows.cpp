@@ -22,9 +22,9 @@ namespace libxtun::test
 {
     namespace
     {
-        std::vector<wfp::FilterInfo> installedFilters()
+        std::vector<wfp::FilterInfo> installedFilters(const Log &log)
         {
-            auto engine = wfp::WfpEngine::open(makeWfpConfig(false));
+            auto engine = wfp::WfpEngine::open(makeWfpConfig(false), log);
             if (!engine) {
                 return {};
             }
@@ -53,12 +53,12 @@ namespace libxtun::test
             return found;
         }
 
-        void cleanup()
+        void cleanup(const Log &log)
         {
             // HARD filters stay after the tunnel is freed. With excluded apps they are in the driver's sublayer,
             // so clean both the regular (false) and the driver's (true) sublayer.
             for (const bool splitTunnel : { false, true }) {
-                auto engine = wfp::WfpEngine::open(makeWfpConfig(true, splitTunnel));
+                auto engine = wfp::WfpEngine::open(makeWfpConfig(true, splitTunnel), log);
                 if (!engine) {
                     ADD_FAILURE() << "could not open a WFP session to clean up the killswitch";
                     return;
@@ -85,19 +85,19 @@ namespace libxtun::test
 
         m_ifIndex = static_cast<int>(*loopback);
         m_ifName = "xtun";
-        cleanup();
+        cleanup(m_log);
     }
 
     KillswitchEnv::~KillswitchEnv()
     {
         if (m_ifIndex != 0) {
-            cleanup();
+            cleanup(m_log);
         }
     }
 
     int KillswitchEnv::ruleCount() const
     {
-        return static_cast<int>(installedFilters().size());
+        return static_cast<int>(installedFilters(m_log).size());
     }
 
     bool KillswitchEnv::removeTunnelRoutes(const std::vector<std::string> &routes) const

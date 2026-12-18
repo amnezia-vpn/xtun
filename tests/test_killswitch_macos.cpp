@@ -101,8 +101,10 @@ namespace libxtun::test
 
     TEST_F(KillswitchMacos, ConfiguredGroupIsExcluded)
     {
+        Logger logger;
+        const Log log(Logger::tunnelLog, &logger);
         {
-            const auto killswitch = Killswitch::create(LIBXTUN_KILLSWITCH_MODE_HARD, static_cast<int>(::getegid()));
+            const auto killswitch = Killswitch::create(LIBXTUN_KILLSWITCH_MODE_HARD, log, static_cast<int>(::getegid()));
             ASSERT_NE(killswitch, nullptr);
             ASSERT_EQ(m_env.update(*killswitch), LIBXTUN_OK);
             ASSERT_EQ(killswitch->protect({ *net::IpPrefix::parse("0.0.0.0/0") }, {}, {}), LIBXTUN_OK);
@@ -111,7 +113,7 @@ namespace libxtun::test
             expectProbeResult(ROUTED_HOST_V4, Sender::App, ProbeResult::Blocked, "with the process's group");
         }
         {
-            const auto killswitch = Killswitch::create(LIBXTUN_KILLSWITCH_MODE_HARD, static_cast<int>(FOREIGN_GID));
+            const auto killswitch = Killswitch::create(LIBXTUN_KILLSWITCH_MODE_HARD, log, static_cast<int>(FOREIGN_GID));
             ASSERT_NE(killswitch, nullptr);
             ASSERT_EQ(m_env.update(*killswitch), LIBXTUN_OK);
             ASSERT_EQ(killswitch->protect({ *net::IpPrefix::parse("0.0.0.0/0") }, {}, {}), LIBXTUN_OK);

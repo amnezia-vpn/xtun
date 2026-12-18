@@ -21,7 +21,7 @@ namespace libxtun
         virtual libxtun_error setTrafficBlocked(bool blocked) = 0;
 
         static ResultXtun<std::unique_ptr<AppSplitTunnel>> create(const char *const *apps, const char *serviceName,
-                                                                  const Log &log = {});
+                                                                  const Log &log);
     };
 }
 

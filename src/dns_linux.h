@@ -54,7 +54,7 @@ namespace libxtun
 
         std::unique_ptr<sd_bus, SdBusDeleter> m_bus;
         int m_ifIndex = -1;
-        const Log m_log;
+        const Log &m_log;
     };
 }
 
