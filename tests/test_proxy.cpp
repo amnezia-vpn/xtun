@@ -100,12 +100,6 @@ TEST_P(ProxySetup, Roundtrip)
     const auto &p = GetParam();
     const auto proto = p.proto;
     const auto &cfg = p.clientA;
-    const auto wrapper = p.wrapper;
-    const auto server = p.createServer("server");
-
-    if (!server) {
-        GTEST_SKIP() << "local server setup is required";
-    }
 
     test::Logger log("client");
     test::StatusChecker status;
@@ -114,7 +108,6 @@ TEST_P(ProxySetup, Roundtrip)
     ClientCallbacks callbacks {};
     log.wrapCallbacks(callbacks);
     status.wrapCallbacks(callbacks);
-    wrapper->wrapCallbacks(callbacks);
 
     auto res = Proxy::create(proto, cfg.c_str(), callbacks);
     ASSERT_TRUE(res) << "[B] Proxy::create failed with " << res.error() << " error code";
@@ -127,7 +120,7 @@ TEST_P(ProxySetup, Roundtrip)
     ASSERT_TRUE(status.await(LIBXTUN_STATUS_CONNECTED, seconds(5)));
 }
 
-INSTANTIATE_TEST_SUITE_P(Proxy, ProxySetup, testing::ValuesIn(libxtun::test::SetupBuilder().build()),
+INSTANTIATE_TEST_SUITE_P(Proxy, ProxySetup, testing::ValuesIn(libxtun::test::loadSetups()),
                          [](const testing::TestParamInfo<libxtun::test::Setup> &info) { return info.param.name; });
 
 TEST(ProxyProfile, IncludeIntersectsProxyRoutes)
@@ -147,8 +140,7 @@ TEST(ProxyProfile, ExcludeRemovesCoveredInclude)
 {
     ProxyProfile configured;
     configured.routes = { *net::IpPrefix::parse("0.0.0.0/0") };
-    test::MemProxy proxy({}, configured,
-                         { *net::IpPrefix::parse("10.0.0.0/8"), *net::IpPrefix::parse("192.168.0.0/16") },
+    test::MemProxy proxy({}, configured, { *net::IpPrefix::parse("10.0.0.0/8"), *net::IpPrefix::parse("192.168.0.0/16") },
                          { *net::IpPrefix::parse("192.168.0.0/16") });
 
     const ProxyProfile profile = proxy.profile();
@@ -188,8 +180,7 @@ TEST(ProxyProfile, MasksHostBits)
 
     configured.routes = { *net::IpPrefix::parse("0.0.0.0/0"), *net::IpPrefix::parse("192.0.2.7/32") };
     test::MemProxy noHostBits({}, configured);
-    EXPECT_EQ(toStrings(noHostBits.profile().includeRoutes),
-              std::vector<std::string>({ "0.0.0.0/0", "192.0.2.7/32" }));
+    EXPECT_EQ(toStrings(noHostBits.profile().includeRoutes), std::vector<std::string>({ "0.0.0.0/0", "192.0.2.7/32" }));
 }
 
 TEST(ProxyProfile, DuplicatesRemoved)

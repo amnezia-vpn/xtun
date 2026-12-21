@@ -69,9 +69,9 @@ namespace
     using libxtun::test::PROBE_PORT;
     using libxtun::test::PROBE_TIMEOUT;
 
+    using libxtun::test::EXCLUDED_HOST_V4;
     using libxtun::test::ROUTED_HOST_V4;
     using libxtun::test::UNROUTED_HOST_V6;
-    using libxtun::test::EXCLUDED_HOST_V4;
 
     struct LoopbackSocket
     {
@@ -141,33 +141,33 @@ namespace
         //                                                 before   up       no route detached freed
         // disabled
         std::array {
-            ProbeCase { ROUTED_HOST_V4,   Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V6, Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { ROUTED_HOST_V4,   Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,   Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,     Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_TLS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_TLS_PORT },
         },
         // soft
         std::array {
-            ProbeCase { ROUTED_HOST_V4,   Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V6, Sender::App,   { Uplink,  Blocked, Blocked, Uplink,  Uplink  } },
-            ProbeCase { ROUTED_HOST_V4,   Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,   Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,     Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Blocked, Blocked, Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Blocked, Blocked, Uplink,  Uplink  }, DNS_TLS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Blocked, Blocked, Uplink, Uplink } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Uplink, Uplink }, DNS_TLS_PORT },
         },
         // hard
         std::array {
-            ProbeCase { ROUTED_HOST_V4,   Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked } },
-            ProbeCase { UNROUTED_HOST_V6, Sender::App,   { Uplink,  Blocked, Blocked, Blocked, Blocked } },
-            ProbeCase { ROUTED_HOST_V4,   Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,   Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,     Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Blocked, Blocked, Blocked, Blocked }, DNS_PORT },
-            ProbeCase { UNCONFIGURED_DNS, Sender::App,   { Uplink,  Blocked, Blocked, Blocked, Blocked }, DNS_TLS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Blocked, Blocked, Blocked, Blocked } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Blocked, Blocked }, DNS_PORT },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Blocked, Blocked }, DNS_TLS_PORT },
         },
     };
 
@@ -175,36 +175,36 @@ namespace
         //                                                        before   up       no route detached freed
         // disabled
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V4,        Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V6,        Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { ROUTED_HOST_V4,          Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  }, DNS_TLS_PORT },
-            ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,            Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink }, DNS_TLS_PORT },
+                ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
         // soft
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V4,        Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V6,        Sender::App,   { Uplink,  Blocked, Blocked, Uplink,  Uplink  } },
-            ProbeCase { ROUTED_HOST_V4,          Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  }, DNS_TLS_PORT },
-            ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,            Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Blocked, Blocked, Uplink, Uplink } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink }, DNS_TLS_PORT },
+                ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
         // hard
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked } },
-            ProbeCase { UNROUTED_HOST_V4,        Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNROUTED_HOST_V6,        Sender::App,   { Uplink,  Blocked, Blocked, Blocked, Blocked } },
-            ProbeCase { ROUTED_HOST_V4,          Sender::Proxy, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked }, DNS_PORT },
-            ProbeCase { CONFIGURED_DNS,          Sender::App,   { Uplink,  Tunnel,  Blocked, Blocked, Blocked }, DNS_TLS_PORT },
-            ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { EXCEPTED_DNS,            Sender::App,   { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked } },
+                ProbeCase { UNROUTED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNROUTED_HOST_V6, Sender::App, { Uplink, Blocked, Blocked, Blocked, Blocked } },
+                ProbeCase { ROUTED_HOST_V4, Sender::Proxy, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked }, DNS_PORT },
+                ProbeCase { CONFIGURED_DNS, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked }, DNS_TLS_PORT },
+                ProbeCase { CONFIGURED_UNROUTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { EXCEPTED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
     };
 
@@ -212,24 +212,24 @@ namespace
         //                                                      before   up       no route detached freed
         // disabled
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App, { Uplink,  Tunnel,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { EXCLUDED_HOST_V4,        Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNCONFIGURED_DNS,        Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Uplink, Uplink, Uplink } },
+                ProbeCase { EXCLUDED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
         // soft
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App, { Uplink,  Tunnel,  Blocked, Uplink,  Uplink  } },
-            ProbeCase { EXCLUDED_HOST_V4,        Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNCONFIGURED_DNS,        Sender::App, { Uplink,  Blocked, Blocked, Uplink,  Uplink  }, DNS_PORT },
-            ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Uplink, Uplink } },
+                ProbeCase { EXCLUDED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Uplink, Uplink }, DNS_PORT },
+                ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
         // hard
         std::array {
-            ProbeCase { ROUTED_HOST_V4,          Sender::App, { Uplink,  Tunnel,  Blocked, Blocked, Blocked } },
-            ProbeCase { EXCLUDED_HOST_V4,        Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  } },
-            ProbeCase { UNCONFIGURED_DNS,        Sender::App, { Uplink,  Blocked, Blocked, Blocked, Blocked }, DNS_PORT },
-            ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink,  Uplink,  Uplink,  Uplink,  Uplink  }, DNS_PORT },
+                ProbeCase { ROUTED_HOST_V4, Sender::App, { Uplink, Tunnel, Blocked, Blocked, Blocked } },
+                ProbeCase { EXCLUDED_HOST_V4, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink } },
+                ProbeCase { UNCONFIGURED_DNS, Sender::App, { Uplink, Blocked, Blocked, Blocked, Blocked }, DNS_PORT },
+                ProbeCase { CONFIGURED_EXCLUDED_DNS, Sender::App, { Uplink, Uplink, Uplink, Uplink, Uplink }, DNS_PORT },
         },
     };
 }
@@ -302,7 +302,6 @@ protected:
     void checkLifecycle(const libxtun_proxy_opts *proxyOpts, std::span<const ProbeCase> allCases)
     {
         const auto &[mode, setup] = GetParam();
-        [[maybe_unused]] const auto srv = setup.createServer("server");
 
         std::vector<ProbeCase> cases(allCases.begin(), allCases.end());
         if (setup.name != LOCAL_SETUP) {
@@ -333,7 +332,6 @@ protected:
         check(BEFORE_ATTACH);
 
         libxtun_proxy proxy {};
-        setup.wrapper->wrapProxy(proxy);
         log.wrapProxy(proxy);
         status.wrapProxy(proxy);
         ASSERT_EQ(libxtun_proxy_new(&proxy, setup.proto, setup.clientA.c_str(), proxyOpts), LIBXTUN_OK);
@@ -347,8 +345,7 @@ protected:
         check(TUNNEL_UP);
         for (const ProbeCase &probeCase : cases) {
             if (probeCase.expected[TUNNEL_UP] == ProbeResult::Tunnel) {
-                const ConnectedSocket tcp =
-                        libxtun::test::tcpConnect(probeCase.to.host, probeCase.port, PROBE_TIMEOUT);
+                const ConnectedSocket tcp = libxtun::test::tcpConnect(probeCase.to.host, probeCase.port, PROBE_TIMEOUT);
                 EXPECT_EQ(tcp.error, 0) << "no TCP reply through the tunnel from " << probeCase.to.name << " port "
                                         << probeCase.port;
             }
@@ -377,10 +374,7 @@ TEST_P(KillswitchFullTunnel, Lifecycle)
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchFullTunnel,
                          testing::Combine(testing::ValuesIn(libxtun::test::allKillswitchModes()),
-                                          testing::ValuesIn(test::SetupBuilder()
-                                                                   .withRoutes(FULL_ROUTES)
-                                                                   .withDns({ CONFIGURED_DNS.host })
-                                                                   .build())),
+                                          testing::ValuesIn(test::loadSetups())),
                          [](const auto &info) {
                              const auto mode = std::get<0>(info.param);
                              const auto &setup = std::get<1>(info.param);
@@ -400,11 +394,7 @@ TEST_P(KillswitchSplitTunnel, Lifecycle)
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchSplitTunnel,
                          testing::Combine(testing::ValuesIn(libxtun::test::allKillswitchModes()),
-                                          testing::ValuesIn(test::SetupBuilder()
-                                                                   .withRoutes(SPLIT_ROUTES)
-                                                                   .withDns({ CONFIGURED_DNS.host,
-                                                                              CONFIGURED_UNROUTED_DNS.host })
-                                                                   .build())),
+                                          testing::ValuesIn(test::loadSetups())),
                          [](const auto &info) {
                              const auto mode = std::get<0>(info.param);
                              const auto &setup = std::get<1>(info.param);
@@ -426,10 +416,7 @@ TEST_P(KillswitchExclude, Lifecycle)
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchExclude,
                          testing::Combine(testing::ValuesIn(libxtun::test::allKillswitchModes()),
-                                          testing::ValuesIn(test::SetupBuilder()
-                                                                   .withRoutes(FULL_ROUTES)
-                                                                   .withDns({ CONFIGURED_EXCLUDED_DNS.host })
-                                                                   .build())),
+                                          testing::ValuesIn(test::loadSetups())),
                          [](const auto &info) {
                              const auto mode = std::get<0>(info.param);
                              const auto &setup = std::get<1>(info.param);
