@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 
 	"gvisor.dev/gvisor/pkg/tcpip/transport/udp"
@@ -20,14 +21,19 @@ import (
 )
 
 type udpActivityConn struct {
-	conn  *gonet.UDPConn
-	timer *signal.ActivityTimer
+	conn     *gonet.UDPConn
+	timer    *signal.ActivityTimer
+	activity *diagnostics.UDPActivity
 }
 
 func (c *udpActivityConn) Read(p []byte) (int, error) {
 	n, err := c.conn.Read(p)
 	if n > 0 {
 		c.timer.Update()
+
+		if c.activity != nil {
+			c.activity.Observe(p[:n], true)
+		}
 	}
 
 	return n, err
@@ -37,6 +43,10 @@ func (c *udpActivityConn) Write(p []byte) (int, error) {
 	n, err := c.conn.Write(p)
 	if n > 0 {
 		c.timer.Update()
+
+		if c.activity != nil {
+			c.activity.Observe(p[:n], false)
+		}
 	}
 
 	return n, err
@@ -159,6 +169,14 @@ func (i *Instance) handleUDP(ctx context.Context, conn *gonet.UDPConn, id stack.
 	activityConn := &udpActivityConn{
 		conn:  conn,
 		timer: timer,
+	}
+
+	if i.profile != nil {
+		activityConn.activity = i.trackUDP(id)
+		defer i.untrackUDP(activityConn.activity)
+		if id.LocalPort == 53 {
+			flowCtx = context.WithValue(flowCtx, udpActivityKey{}, activityConn.activity)
+		}
 	}
 
 	link := &transport.Link{

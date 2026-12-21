@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"github.com/xtls/xray-core/common/buf"
 	xnet "github.com/xtls/xray-core/common/net"
 	"github.com/xtls/xray-core/common/protocol"
@@ -25,7 +26,7 @@ import (
 
 const maxDedicatedDNSPools = 8
 
-// legacyDNSMux multiplexes UDP/53 traffic on iOS for VLESS Vision over TCP with REALITY.
+// legacyDNSMux multiplexes UDP/53 traffic on iOS and macOS for VLESS Vision over TCP with REALITY.
 //
 // On older Xray servers, concurrent mux sessions can race when writing to a
 // shared VisionWriter. We leave the VLESS flow empty so the server uses its
@@ -239,12 +240,33 @@ func (m *legacyDNSMux) Process(
 				MaxConnection:  1024,
 			},
 			func(ctx context.Context) (context.Context, *transport.Link, error) {
-				return m.open(ctx, target)
+				p := m.owner.profile
+				if p == nil {
+					return m.open(ctx, target)
+				}
+				resolver := "shared"
+				if key.IsValid() {
+					resolver = key.NetAddr()
+				}
+				ctx = p.WithOpenID(ctx)
+				start := time.Now()
+				parent, link, err := m.open(ctx, target)
+				p.RecordTiming(ctx, "dns_open", resolver, start, err)
+				return parent, link, err
 			},
 		)
 		m.pools[key] = pool
 	}
 	m.mu.Unlock()
 
-	return multiplex.Dispatch(ctx, link, pool.Admit)
+	admit := pool.Admit
+	if a, ok := ctx.Value(udpActivityKey{}).(*diagnostics.UDPActivity); ok {
+		admit = func(ctx context.Context, s *multiplex.Session) error {
+			start := time.Now()
+			err := pool.Admit(ctx, s)
+			a.RecordAdmit(time.Since(start), err)
+			return err
+		}
+	}
+	return multiplex.Dispatch(ctx, link, admit)
 }

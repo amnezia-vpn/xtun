@@ -12,6 +12,7 @@ import (
 	"time"
 	"weak"
 
+	"github.com/amnezia-vpn/libxtun/goxtun/xray/internal/diagnostics"
 	"github.com/xtls/xray-core/app/proxyman"
 	_ "github.com/xtls/xray-core/app/proxyman/inbound"
 	_ "github.com/xtls/xray-core/app/proxyman/outbound"
@@ -101,6 +102,8 @@ type Instance struct {
 
 	downlinkBytes     atomic.Uint64
 	hasHealthOutbound bool
+
+	profile *diagnostics.Tracker
 }
 
 func NewInstance(
@@ -121,6 +124,7 @@ func NewInstance(
 		endpoint:          endpoint,
 		nicID:             nicID,
 		callbacks:         callbacks,
+		profile:           diagnostics.New(callbacks.Verbose),
 		cancel:            cancel,
 		events:            make(chan Event),
 		upNotify:          make(chan struct{}, 1),
@@ -224,6 +228,12 @@ func NewInstance(
 	if err != nil {
 		cancel()
 		return nil, err
+	}
+
+	if i.profile != nil {
+		i.workers.Go(func() {
+			i.profile.Record(i.done, i.profileCounts)
+		})
 	}
 
 	if err := i.initTCP(i.xrayctx); err != nil {
