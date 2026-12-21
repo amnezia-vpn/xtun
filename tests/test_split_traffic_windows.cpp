@@ -174,7 +174,6 @@ namespace
         // Create a full tunnel that excludes m_exclude. The exclusions start working only after attachProxy().
         void createTunnel()
         {
-            m_server = m_setup.createServer("server");
             m_opts.killswitchMode(GetParam()).excludedApps({ pathUtf8(m_exclude) }, test::SPLIT_SERVICE_NAME);
             ASSERT_EQ(libxtun_tunnel_new(&m_tunnel, &m_opts.get()), LIBXTUN_OK);
         }
@@ -212,7 +211,6 @@ namespace
 
         // The first setup is awg_local: an AWG server inside this test process.
         test::Setup m_setup = test::SetupBuilder().withRoutes({ "0.0.0.0/0" }).build().front();
-        std::unique_ptr<test::MemServer> m_server;
         test::Logger m_log { "client" };
         test::StatusChecker m_status;
         test::TunOpts m_opts;

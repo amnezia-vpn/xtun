@@ -1,9 +1,7 @@
 #ifndef TEST_CONFIG_H
 #define TEST_CONFIG_H
 
-#include "../mock/memserver.h"
 #include "net/ip.h"
-#include "socket.h"
 #include "tunnel.h"
 #include "util/noncopyable.h"
 #include "wrapper.h"
@@ -12,7 +10,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
-#include <functional>
 #include <iterator>
 #include <memory>
 #include <numeric>
@@ -62,74 +59,20 @@ namespace libxtun::test
         libxtun_proxy_proto proto;
         std::string clientA;
         std::optional<std::string> clientB;
-        std::shared_ptr<ProxyWrapper> wrapper;
-        std::function<std::unique_ptr<MemServer>(std::string log)> createServer;
     };
 
-    class SetupBuilder
+    namespace detail
     {
-    private:
-        std::optional<std::string> loadFromFile(std::string path)
+        inline std::optional<std::string> loadFromFile(const std::string& path)
         {
             std::ifstream f(path);
             if (!f) {
                 return std::nullopt;
             }
-            std::string cfg { std::istreambuf_iterator<char>(f), {} };
-            if (auto pos = cfg.find("{ROUTES}"); pos != std::string::npos) {
-                cfg.replace(pos, 8, join(m_routes));
-            }
-            return cfg;
+            return std::string { std::istreambuf_iterator<char>(f), {} };
         }
 
-        Setup awgLocalSetup()
-        {
-            const char *clientTemplateA = "[Interface]\n"
-                                          "Address = 10.9.10.2/32\n"
-                                          "PrivateKey = eMTu4xarpbzj2RKaXO0WiLXA5Xd3coo2rcZPmnR111k=\n"
-                                          "%s"
-                                          "[Peer]\n"
-                                          "PublicKey = Wg8kZUNcdM6034MJwxlj02Nx9wut7QcUPyb88+j0QXY=\n"
-                                          "AllowedIPs = 10.9.10.2/32, %s\n"
-                                          "Endpoint = 127.0.0.1:%d\n";
-
-            const char *clientTemplateB = "[Interface]\n"
-                                          "Address = 10.9.10.3/32\n"
-                                          "PrivateKey = yH6N0U9I7Ui4KYNOWyacmDqY4KcD21mL0MdA6v7IuXI=\n"
-                                          "%s"
-                                          "[Peer]\n"
-                                          "PublicKey = Wg8kZUNcdM6034MJwxlj02Nx9wut7QcUPyb88+j0QXY=\n"
-                                          "AllowedIPs = 10.9.10.3/32, %s\n"
-                                          "Endpoint = 127.0.0.1:%d\n";
-
-            const char *serverTemplate = "[Interface]\n"
-                                         "Address = 10.9.10.1/32\n"
-                                         "ListenPort = %d\n"
-                                         "PrivateKey = 6MCXtO93sn3WXDWu2MqLi9EZ3Kq2BNqQX9fgIuPijUA=\n"
-                                         "[Peer]\n"
-                                         "PublicKey = +UXxZp+YETlS9HP/ggN/Y6Ya2sGiYSDvCqU67cdmUyc=\n"
-                                         "AllowedIPs = 10.9.10.2/32\n"
-                                         "[Peer]\n"
-                                         "PublicKey = DQKhiAQPdzOtpJhQ57rdA2JeMbKKcfJ93NKj4e1QNUU=\n"
-                                         "AllowedIPs = 10.9.10.3/32\n";
-
-            auto routes = join(m_routes);
-            const std::string dns = m_dns.empty() ? std::string() : "DNS = " + join(m_dns) + "\n";
-
-            return {
-                .name = "awg_local",
-                .proto = LIBXTUN_PROXY_PROTO_AWG,
-                .clientA = formatString(clientTemplateA, dns.c_str(), routes.c_str(), m_port),
-                .clientB = formatString(clientTemplateB, dns.c_str(), routes.c_str(), m_port),
-                .wrapper = std::make_shared<SockBindRemover>(),
-                .createServer =
-                        [cfg = formatString(serverTemplate, m_port)](std::string log) {
-                            return std::make_unique<MemServer>(log, LIBXTUN_PROXY_PROTO_AWG, cfg.c_str());
-                        },
-            };
-        }
-
-        std::optional<Setup> awgRealSetup()
+        inline std::optional<Setup> awgSetup()
         {
             auto cfgA = loadFromFile(XTUN_TEST_SECRETS_DIR "/awg.conf");
             if (!cfgA) {
@@ -138,16 +81,14 @@ namespace libxtun::test
             auto cfgB = loadFromFile(XTUN_TEST_SECRETS_DIR "/awgB.conf");
 
             return Setup {
-                .name = "awg_real",
+                .name = "awg",
                 .proto = LIBXTUN_PROXY_PROTO_AWG,
-                .clientA = std::move(cfgA.value()),
+                .clientA = std::move(cfgA).value(),
                 .clientB = std::move(cfgB),
-                .wrapper = std::make_shared<DummyWrapper>(),
-                .createServer = [](std::string log) { return nullptr; },
             };
         }
 
-        std::optional<Setup> xrayRealSetup()
+        inline std::optional<Setup> xraySetup()
         {
             auto cfgA = loadFromFile(XTUN_TEST_SECRETS_DIR "/xray.json");
             if (!cfgA) {
@@ -156,51 +97,25 @@ namespace libxtun::test
             auto cfgB = loadFromFile(XTUN_TEST_SECRETS_DIR "/xrayB.json");
 
             return Setup {
-                .name = "xray_real",
+                .name = "xray",
                 .proto = LIBXTUN_PROXY_PROTO_XRAY,
                 .clientA = std::move(cfgA).value(),
                 .clientB = std::move(cfgB),
-                .wrapper = std::make_shared<DummyWrapper>(),
-                .createServer = [](std::string log) { return nullptr; },
             };
         }
+    }
 
-    public:
-        SetupBuilder &withPort(uint16_t port)
-        {
-            m_port = port;
-            return *this;
+    inline std::vector<Setup> loadSetups()
+    {
+        std::vector<Setup> res;
+        if (auto setup = detail::awgSetup()) {
+            res.emplace_back(std::move(setup).value());
         }
-        SetupBuilder &withRoutes(std::vector<std::string> routes)
-        {
-            m_routes = std::move(routes);
-            return *this;
+        if (auto setup = detail::xraySetup()) {
+            res.emplace_back(std::move(setup).value());
         }
-        SetupBuilder &withDns(std::vector<std::string> dns)
-        {
-            m_dns = std::move(dns);
-            return *this;
-        }
-
-        std::vector<Setup> build()
-        {
-            std::vector<Setup> res;
-            res.emplace_back(awgLocalSetup());
-            if (auto setup = awgRealSetup()) {
-                res.emplace_back(std::move(setup).value());
-            }
-            if (auto setup = xrayRealSetup()) {
-                res.emplace_back(std::move(setup).value());
-            }
-            return res;
-        }
-
-    private:
-        uint16_t m_port = DEFAULT_PORT;
-        std::string m_ifaddr = DEFAULT_IFADDR_PREFIX;
-        std::vector<std::string> m_routes = { DEFAULT_ROUTE_PREFIX };
-        std::vector<std::string> m_dns;
-    };
+        return res;
+    }
 
     struct TunOpts : private NonCopyable
     {
@@ -282,7 +197,7 @@ namespace libxtun::test
         libxtun_tunnel_opts m_opts {};
         std::vector<std::string> m_dns;
         std::vector<std::string> m_dnsExceptions;
-        std::vector<std::string> m_ifaddrs = { DEFAULT_IFADDR };
+        std::vector<std::string> m_ifaddrs = { DEFAULT_IFADDR, "fd7a:3c91:5e02:1::1/64" };
         std::vector<std::string> m_excludedApps;
         std::string m_splitServiceName;
         std::vector<const char *> m_dnsPtrs, m_dnsExceptionsPtrs, m_ifaddrsPtrs, m_excludedAppsPtrs;

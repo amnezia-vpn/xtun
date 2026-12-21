@@ -36,7 +36,6 @@ protected:
 TEST_P(ScenarioSetup, CommonUse)
 {
     const auto &p = GetParam();
-    [[maybe_unused]] const auto srv = p.createServer("server");
 
     // TODO(ygurov): use killswitch in scenario tests
     test::TunOpts opts;
@@ -47,7 +46,6 @@ TEST_P(ScenarioSetup, CommonUse)
     ASSERT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_OK);
 
     libxtun_proxy proxy {};
-    p.wrapper->wrapProxy(proxy);
     log.wrapProxy(proxy);
     status.wrapProxy(proxy);
 
@@ -66,7 +64,6 @@ TEST_P(ScenarioSetup, CommonUse)
 TEST_P(ScenarioSetup, SeamlessSwitch)
 {
     const auto &p = GetParam();
-    [[maybe_unused]] const auto srv = p.createServer("server");
     if (!p.clientB) {
         GTEST_SKIP() << "skipped: test requires two configs defined";
     }
@@ -81,7 +78,6 @@ TEST_P(ScenarioSetup, SeamlessSwitch)
     EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_OK);
 
     libxtun_proxy proxyA {};
-    p.wrapper->wrapProxy(proxyA);
     logA.wrapProxy(proxyA);
     statusA.wrapProxy(proxyA);
 
@@ -93,7 +89,6 @@ TEST_P(ScenarioSetup, SeamlessSwitch)
     ASSERT_EQ(errA, 0);
 
     libxtun_proxy proxyB {};
-    p.wrapper->wrapProxy(proxyB);
     logB.wrapProxy(proxyB);
     statusB.wrapProxy(proxyB);
 
@@ -111,5 +106,5 @@ TEST_P(ScenarioSetup, SeamlessSwitch)
     libxtun_tunnel_free(&tun);
 }
 
-INSTANTIATE_TEST_SUITE_P(Scenario, ScenarioSetup, testing::ValuesIn(test::SetupBuilder().withRoutes(PROBE_ADDRS).build()),
+INSTANTIATE_TEST_SUITE_P(Scenario, ScenarioSetup, testing::ValuesIn(test::loadSetups()),
                          [](const testing::TestParamInfo<test::Setup> &info) { return info.param.name; });

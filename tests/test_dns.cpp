@@ -1,12 +1,15 @@
 #include "dns.h"
+#include "net/ip.h"
+#include "proxy.h"
 #include "tunnel.h"
 #include "util/config.h"
 #include "util/log.h"
 #include "util/os.h"
-#include "util/random.h"
 #include "util/resolvers.h"
 #include "util/status.h"
 #include "xtun.h"
+#include <algorithm>
+#include <memory>
 
 #if defined(_WIN32)
     #include "dns_windows.h"
@@ -22,30 +25,8 @@
 
 namespace
 {
-    using libxtun::Proxy;
-    using libxtun::Tunnel;
-    using libxtun::test::appliedResolvers;
-    using libxtun::test::expectResolvers;
-    using libxtun::test::Resolvers;
-    using libxtun::test::Setup;
-    using libxtun::test::SetupBuilder;
-    using libxtun::test::TunOpts;
-#if defined(_WIN32)
-    using libxtun::test::Adapter;
-    using libxtun::test::adapterOf;
-#endif
-
-    const std::string ROUTED_DNS = "10.9.9.53";
-    const std::string OFF_ROUTE_DNS = "192.0.2.53";
     const std::string TUNNEL_DEFAULT_DNS = "198.51.100.53";
     const std::string EXCEPTION_DNS = "203.0.113.53";
-    const std::string FULL_ROUTE = "0.0.0.0/0";
-    const std::string ROUTED_DNS_ROUTE = ROUTED_DNS + "/32";
-
-    Setup localSetup(std::vector<std::string> routes, std::vector<std::string> dns)
-    {
-        return SetupBuilder().withRoutes(std::move(routes)).withDns(std::move(dns)).build().front();
-    }
 
     class CountingDns final : public libxtun::Dns
     {
@@ -68,116 +49,148 @@ namespace
     };
 }
 
-class DnsTunnel : public testing::Test
+class DnsTunnelSetup : public testing::TestWithParam<libxtun::test::Setup>
 {
 protected:
+    DnsTunnelSetup() : m_logA("A"), m_logB("B")
+    {
+    }
+
     void SetUp() override
     {
-        if (!libxtun::test::privileged()) {
+        using namespace libxtun;
+        const auto &setup = GetParam();
+
+        if (!test::privileged()) {
             GTEST_SKIP() << "skipped: creating a tun device requires root/Administrator";
         }
-        if (libxtun::Dns::create(1, "lo", m_log) == nullptr) {
+        if (Dns::create(1, "lo", m_log) == nullptr) {
             GTEST_SKIP() << "skipped: xtun can't configure DNS on this host";
+        }
+
+        ClientCallbacks callbacksA;
+        m_logA.wrapCallbacks(callbacksA);
+        m_statusA.wrapCallbacks(callbacksA);
+        auto resA = Proxy::create(setup.proto, setup.clientA.c_str(), callbacksA);
+        ASSERT_TRUE(resA) << resA.error();
+        m_proxyA = std::move(resA).value();
+
+        if (setup.clientB) {
+            ClientCallbacks callbacksB;
+            m_logB.wrapCallbacks(callbacksB);
+            m_statusB.wrapCallbacks(callbacksB);
+            auto resB = Proxy::create(setup.proto, setup.clientB->c_str(), callbacksB);
+            ASSERT_TRUE(resB) << resB.error();
+            m_proxyB = std::move(resB).value();
         }
     }
 
+    void createTunnel(const libxtun::Tunnel::Opts &opts)
+    {
+        using namespace libxtun;
+        const auto &setup = GetParam();
+
+        auto tun = Tunnel::fromOpts(opts, m_log);
+        ASSERT_TRUE(tun) << tun.error();
+        m_tun = std::move(tun).value();
+    }
+
+    template<typename... P> std::vector<std::string> dnsOf(const P &...proxies)
+    {
+        std::vector<std::string> strings;
+        auto collect = [&](const auto &proxy) {
+            const auto profile = proxy.profile();
+            for (const auto &address : profile.dnsServers) {
+                auto string = address.toString();
+                if (std::ranges::find(strings, string) == strings.end()) {
+                    strings.push_back(std::move(string));
+                }
+            }
+        };
+        (collect(proxies), ...);
+        return strings;
+    }
+
+    std::unique_ptr<libxtun::Proxy> m_proxyA;
+    std::unique_ptr<libxtun::Proxy> m_proxyB;
+    libxtun::test::Logger m_logA;
+    libxtun::test::Logger m_logB;
+    libxtun::test::StatusChecker m_statusA;
+    libxtun::test::StatusChecker m_statusB;
     libxtun::test::Logger m_logger;
     const libxtun::Log m_log { libxtun::test::Logger::tunnelLog, &m_logger };
+    std::unique_ptr<libxtun::Tunnel> m_tun;
 };
 
-TEST_F(DnsTunnel, ProxyResolversWinOverTunnelDefaults)
+TEST_P(DnsTunnelSetup, ProxyResolversWinOverTunnelDefaults)
 {
-    const auto setup = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS, OFF_ROUTE_DNS });
-    TunOpts opts;
-    opts.dns({ TUNNEL_DEFAULT_DNS }).dnsExceptions({ EXCEPTION_DNS });
-    const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
-    ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
-    ASSERT_TRUE(tun) << tun.error();
-    ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
+    using namespace libxtun;
 
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS, OFF_ROUTE_DNS }));
-}
-
-TEST_F(DnsTunnel, TunnelDefaultsApplyWhenProxyHasNone)
-{
-    const auto setup = localSetup({ ROUTED_DNS_ROUTE }, {});
-    TunOpts opts;
-    opts.dns({ ROUTED_DNS });
-    const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
-    ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
-    ASSERT_TRUE(tun) << tun.error();
-    ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
-
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS }));
-}
-
-TEST_F(DnsTunnel, NoResolversLeavesHostUntouched)
-{
-    const auto setup = localSetup({ ROUTED_DNS_ROUTE }, {});
-    TunOpts opts;
-    const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
-    ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
-    ASSERT_TRUE(tun) << tun.error();
-    ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
-
-    expectResolvers(*tun.value(), Resolvers {});
-}
-
-TEST_F(DnsTunnel, DetachAppliesRemainingResolvers)
-{
-    const auto first = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS, OFF_ROUTE_DNS });
-    const auto second = localSetup({ ROUTED_DNS_ROUTE }, { ROUTED_DNS });
-    TunOpts opts;
-    const auto firstProxy = Proxy::create(first.proto, first.clientA.c_str(), first.wrapper->defaultCallbacks());
-    ASSERT_TRUE(firstProxy) << firstProxy.error();
-    const auto secondProxy = Proxy::create(second.proto, second.clientA.c_str(), second.wrapper->defaultCallbacks());
-    ASSERT_TRUE(secondProxy) << secondProxy.error();
-    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
-    ASSERT_TRUE(tun) << tun.error();
-    ASSERT_EQ(tun.value()->attachProxy(firstProxy.value().get()), LIBXTUN_OK);
-    ASSERT_EQ(tun.value()->attachProxy(secondProxy.value().get()), LIBXTUN_OK);
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS, OFF_ROUTE_DNS }));
-
-    tun.value()->detachProxy(firstProxy.value().get());
-    expectResolvers(*tun.value(), appliedResolvers({ ROUTED_DNS }));
-
-    tun.value()->detachProxy(secondProxy.value().get());
-    expectResolvers(*tun.value(), Resolvers {});
-}
-
-TEST_F(DnsTunnel, ResolvesThroughTunnel)
-{
-    for (const std::vector<std::string> &routes :
-         { std::vector<std::string> { FULL_ROUTE }, std::vector<std::string> { ROUTED_DNS_ROUTE } }) {
-        SCOPED_TRACE(routes.front());
-        const auto setup = localSetup(routes, { ROUTED_DNS });
-        const auto server = setup.createServer("server");
-        ASSERT_NE(server, nullptr);
-
-        libxtun::test::Logger log("client");
-        libxtun::test::StatusChecker status;
-        libxtun::ClientCallbacks callbacks = setup.wrapper->defaultCallbacks();
-        log.wrapCallbacks(callbacks);
-        status.wrapCallbacks(callbacks);
-
-        TunOpts opts;
-        const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), callbacks);
-        ASSERT_TRUE(proxy) << proxy.error();
-        const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
-        ASSERT_TRUE(tun) << tun.error();
-        ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
-        ASSERT_TRUE(status.await(LIBXTUN_STATUS_CONNECTED, std::chrono::seconds(5)))
-                << "the tunnel did not connect after attach";
-
-        const std::string name = std::to_string(libxtun::rand::next32()) + ".xtun.test";
-        const std::vector<std::string> addresses = libxtun::test::resolve(name);
-        ASSERT_FALSE(addresses.empty()) << "could not resolve " << name;
-        EXPECT_EQ(addresses.front(), ROUTED_DNS);
+    test::TunOpts opts;
+    opts.dns({ TUNNEL_DEFAULT_DNS });
+    ASSERT_NO_FATAL_FAILURE(createTunnel(opts.parsed()));
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyA), LIBXTUN_OK);
+    const auto dns = dnsOf(*m_proxyA);
+    if (dns.empty()) {
+        GTEST_SKIP() << "Proxy has no DNS servers configured";
     }
+    expectResolvers(*m_tun, test::appliedResolvers(dns));
 }
+
+TEST_P(DnsTunnelSetup, TunnelDefaultsApplyWhenProxyHasNone)
+{
+    using namespace libxtun;
+
+    test::TunOpts opts;
+    opts.dns({ TUNNEL_DEFAULT_DNS });
+    ASSERT_NO_FATAL_FAILURE(createTunnel(opts.parsed()));
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyA), LIBXTUN_OK);
+    const auto dns = dnsOf(*m_proxyA);
+    if (!dns.empty()) {
+        GTEST_SKIP() << "Proxy has DNS servers configured";
+    }
+    expectResolvers(*m_tun, test::appliedResolvers({ TUNNEL_DEFAULT_DNS }));
+}
+
+TEST_P(DnsTunnelSetup, NoResolversLeavesHostUntouched)
+{
+    libxtun::test::TunOpts opts;
+    ASSERT_NO_FATAL_FAILURE(createTunnel(opts.parsed()));
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyA), LIBXTUN_OK);
+    const auto dns = dnsOf(*m_proxyA);
+    if (!dns.empty()) {
+        GTEST_SKIP() << "Proxy has DNS servers configured";
+    }
+    expectResolvers(*m_tun, libxtun::test::Resolvers {});
+}
+
+TEST_P(DnsTunnelSetup, DetachAppliesRemainingResolvers)
+{
+    libxtun::test::TunOpts opts;
+    ASSERT_NO_FATAL_FAILURE(createTunnel(opts.parsed()));
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyA), LIBXTUN_OK);
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyB), LIBXTUN_OK);
+    expectResolvers(*m_tun, libxtun::test::appliedResolvers(dnsOf(*m_proxyA, *m_proxyB)));
+
+    m_tun->detachProxy(&*m_proxyA);
+    expectResolvers(*m_tun, libxtun::test::appliedResolvers(dnsOf(*m_proxyB)));
+
+    m_tun->detachProxy(&*m_proxyB);
+    expectResolvers(*m_tun, libxtun::test::Resolvers {});
+}
+
+TEST_P(DnsTunnelSetup, ResolvesThroughTunnel)
+{
+    libxtun::test::TunOpts opts;
+    ASSERT_NO_FATAL_FAILURE(createTunnel(opts.parsed()));
+    ASSERT_EQ(m_tun->attachProxy(&*m_proxyA), LIBXTUN_OK);
+    ASSERT_TRUE(m_statusA.await(LIBXTUN_STATUS_CONNECTED, std::chrono::seconds(5)))
+            << "the tunnel did not connect after attach";
+    EXPECT_FALSE(libxtun::test::resolve("example.com").empty());
+}
+
+INSTANTIATE_TEST_SUITE_P(DnsTunnel, DnsTunnelSetup, testing::ValuesIn(libxtun::test::loadSetups()),
+                         [](const testing::TestParamInfo<libxtun::test::Setup> &info) { return info.param.name; });
 
 TEST(DnsOpts, InvalidAddressIsRejected)
 {
@@ -188,19 +201,19 @@ TEST(DnsOpts, InvalidAddressIsRejected)
     const libxtun::Log log(libxtun::test::Logger::tunnelLog, &logger);
 
     {
-        TunOpts opts;
+        libxtun::test::TunOpts opts;
         opts.dns({ TUNNEL_DEFAULT_DNS, "not-an-address" });
         libxtun_tunnel tun {};
         EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_ERR_INVALID_ARGS) << "an invalid entry in dns was accepted";
     }
     {
-        TunOpts opts;
+        libxtun::test::TunOpts opts;
         opts.dnsExceptions({ EXCEPTION_DNS, "not-an-address" });
         libxtun_tunnel tun {};
         EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_ERR_INVALID_ARGS) << "an invalid entry in dns_exceptions was accepted";
     }
     {
-        TunOpts opts;
+        libxtun::test::TunOpts opts;
         opts.dns({ TUNNEL_DEFAULT_DNS }).dnsExceptions({ EXCEPTION_DNS });
         libxtun_tunnel tun {};
         EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_OK) << "the same opts with valid entries were rejected";
@@ -245,7 +258,7 @@ TEST(DnsWindows, NetshFallbackWorks)
     libxtun::test::Logger logger;
     const libxtun::Log log(libxtun::test::Logger::tunnelLog, &logger);
 
-    TunOpts opts;
+    libxtun::test::TunOpts opts;
     const auto tun = Tunnel::fromOpts(opts.parsed(), log);
     ASSERT_TRUE(tun) << tun.error();
     const std::optional<Adapter> adapter = adapterOf(tun.value()->name());

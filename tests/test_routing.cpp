@@ -44,7 +44,6 @@ TEST_P(RoutingSetup, ProxyTrafficDoesNotLoopIntoTunnel)
     ASSERT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_OK);
 
     libxtun_proxy proxy {};
-    setup.wrapper->wrapProxy(proxy);
     log.wrapProxy(proxy);
     status.wrapProxy(proxy);
     const char *halves[] = { "0.0.0.0/1", "128.0.0.0/1", nullptr };
@@ -60,8 +59,7 @@ TEST_P(RoutingSetup, ProxyTrafficDoesNotLoopIntoTunnel)
     libxtun_tunnel_free(&tun);
 }
 
-INSTANTIATE_TEST_SUITE_P(Routing, RoutingSetup,
-                         testing::ValuesIn(test::SetupBuilder().withRoutes({ "0.0.0.0/0" }).build()),
+INSTANTIATE_TEST_SUITE_P(Routing, RoutingSetup, testing::ValuesIn(test::loadSetups()),
                          [](const testing::TestParamInfo<test::Setup> &info) { return info.param.name; });
 
 class RoutingProbe : public test::ProbeTest, public testing::WithParamInterface<test::Setup>
@@ -71,7 +69,6 @@ class RoutingProbe : public test::ProbeTest, public testing::WithParamInterface<
 TEST_P(RoutingProbe, ExcludeInsideIncludeGoesToUplink)
 {
     const auto &setup = GetParam();
-    [[maybe_unused]] const auto server = setup.createServer("server");
 
     test::Logger log("client");
     test::StatusChecker status;
@@ -85,11 +82,11 @@ TEST_P(RoutingProbe, ExcludeInsideIncludeGoesToUplink)
     const std::string exclude = test::EXCLUDED_HOST_V4.host + "/32";
     const char *includes[] = { routed.c_str(), include.c_str(), nullptr };
     const char *excludes[] = { exclude.c_str(), nullptr };
-    const libxtun_proxy_opts excludeInsideInclude { .size = sizeof(libxtun_proxy_opts), .includeRoutes = includes,
+    const libxtun_proxy_opts excludeInsideInclude { .size = sizeof(libxtun_proxy_opts),
+                                                    .includeRoutes = includes,
                                                     .excludeRoutes = excludes };
 
     libxtun_proxy proxy {};
-    setup.wrapper->wrapProxy(proxy);
     log.wrapProxy(proxy);
     status.wrapProxy(proxy);
     ASSERT_EQ(libxtun_proxy_new(&proxy, setup.proto, setup.clientA.c_str(), &excludeInsideInclude), LIBXTUN_OK);
@@ -105,6 +102,5 @@ TEST_P(RoutingProbe, ExcludeInsideIncludeGoesToUplink)
     libxtun_tunnel_free(&tun);
 }
 
-INSTANTIATE_TEST_SUITE_P(Routing, RoutingProbe,
-                         testing::ValuesIn(test::SetupBuilder().withRoutes({ "0.0.0.0/0" }).build()),
+INSTANTIATE_TEST_SUITE_P(Routing, RoutingProbe, testing::ValuesIn(test::loadSetups()),
                          [](const testing::TestParamInfo<test::Setup> &info) { return info.param.name; });
