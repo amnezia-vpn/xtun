@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 namespace libxtun::track
 {
@@ -18,6 +19,7 @@ namespace libxtun::track
     };
 
     const Parser *parserFor(const net::FlowKey &key);
+    std::string domainOf(std::string_view host);
 }
 
 #endif // TRACK_PARSER_H

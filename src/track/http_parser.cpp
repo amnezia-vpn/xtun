@@ -1,10 +1,8 @@
 #include "http_parser.h"
-#include "net/ip.h"
 #include "track/parser.h"
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
-#include <iterator>
 #include <optional>
 #include <span>
 #include <string>
@@ -65,12 +63,7 @@ namespace libxtun::track
             const auto first = value.find_first_not_of(WHITESPACE);
             value = first == std::string_view::npos ? std::string_view {}
                                                     : value.substr(first, value.find_last_not_of(WHITESPACE) + 1 - first);
-            const auto host = value.starts_with('[') ? std::string_view {} : value.substr(0, value.find(':'));
-            std::string domain;
-            if (!net::IpAddress::parse(host)) {
-                std::ranges::transform(host, std::back_inserter(domain), toLower);
-            }
-            return domain;
+            return domainOf(value.starts_with('[') ? std::string_view {} : value.substr(0, value.find(':')));
         }
         return std::nullopt;
     }

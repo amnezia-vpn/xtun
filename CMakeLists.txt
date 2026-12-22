@@ -59,6 +59,7 @@ add_library(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/track/http_parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/track/parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/track/tcp_tracker.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/track/tls_parser.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/util/scheduler.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/platform.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proxy.cpp
