@@ -1,4 +1,5 @@
 #include "dispatcher.h"
+#include "dispatch/conntrack.h"
 #include "dispatch/ip_classifier.h"
 #include "io/injection_io.h"
 #include "net/ip.h"
@@ -11,6 +12,7 @@
 #include <mutex>
 #include <ranges>
 #include <span>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -42,7 +44,7 @@ namespace libxtun::dispatch
     }
 
     Dispatcher::Dispatcher(TunnelIo &io)
-        : m_io(io), m_conntrack(m_io, [this](std::span<const std::byte> pkt) { return pickIo(pkt); })
+        : m_io(io), m_conntrack(m_io, [this](std::span<const std::byte> pkt, std::string_view domain) { return pickIo(pkt, domain); })
     {
         m_classifiers.push_back(std::make_unique<IpClassifier>());
     }
@@ -57,7 +59,7 @@ namespace libxtun::dispatch
     {
         std::unique_lock lock(m_mutex);
         Entry entry {
-            .io = std::make_unique<InjectionIo>(m_io),
+            .io = std::make_unique<ConntrackIo>(m_io, m_conntrack),
             .priority = m_nextPriority++,
         };
         auto res = m_iomap.emplace(proxy, std::move(entry));
@@ -118,7 +120,7 @@ namespace libxtun::dispatch
                 classifier->del(entry.io.get());
             }
         }
-        m_conntrack.detachIo(entry.io.get());
+        m_conntrack.purgeIo(entry.io.get());
         proxy->event(ProxyEvent::Down);
         proxy->attachIo(nullptr);
     }
@@ -230,11 +232,11 @@ namespace libxtun::dispatch
         m_pump.join();
     }
 
-    InjectionIo *Dispatcher::pickIo(std::span<const std::byte> pkt) const
+    InjectionIo *Dispatcher::pickIo(std::span<const std::byte> pkt, std::string_view domain) const
     {
         std::unique_lock table(m_tableMutex);
         for (const auto &classifier : m_classifiers) {
-            if (auto *io = classifier->classify(pkt)) {
+            if (auto *io = classifier->classify(pkt, domain)) {
                 return io;
             }
         }

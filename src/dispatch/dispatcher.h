@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -41,7 +42,7 @@ namespace libxtun::dispatch
         };
         using IoMap = std::map<Proxy *, Entry>;
 
-        InjectionIo *pickIo(std::span<const std::byte> pkt) const;
+        InjectionIo *pickIo(std::span<const std::byte> pkt, std::string_view domain) const;
         void teardown(Proxy *proxy, IoMap::mapped_type &entry);
         void pump();
         void upLocked();

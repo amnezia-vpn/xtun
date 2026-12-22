@@ -6,6 +6,7 @@
 #include "net/tcp.h"
 #include "net/udp.h"
 #include "net/view.h"
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <concepts>
@@ -277,11 +278,24 @@ namespace libxtun::net
             return *this;
         }
 
+        TcpStage &withOptions(std::span<const std::byte> options)
+        {
+            assert(options.size() % 4 == 0 && TcpRef::HEADER_LEN + options.size() <= 60);
+            constexpr auto offset = L3::HEADER_LEN + TcpRef::HEADER_LEN;
+            m_optionsLen = options.size();
+            if (m_buf.size() < offset + m_optionsLen) {
+                return *this;
+            }
+            std::ranges::copy(options, m_buf.subspan(offset).begin());
+            m_ref.setDataOffset(static_cast<uint8_t>((TcpRef::HEADER_LEN + m_optionsLen) / 4));
+            return *this;
+        }
+
         template<typename F>
             requires std::is_invocable_r_v<std::optional<std::size_t>, F, std::span<std::byte>>
         TcpStage &withPayload(F &&func)
         {
-            constexpr auto offset = L3::HEADER_LEN + TcpRef::HEADER_LEN;
+            const auto offset = L3::HEADER_LEN + TcpRef::HEADER_LEN + m_optionsLen;
             if (m_buf.size() < offset) {
                 return *this;
             }
@@ -299,12 +313,12 @@ namespace libxtun::net
             if (!m_payloadLen) {
                 return std::nullopt;
             }
-            constexpr auto headerLen = L3::HEADER_LEN + TcpRef::HEADER_LEN;
-            const size_t len = headerLen + *m_payloadLen;
+            constexpr auto fixedLen = L3::HEADER_LEN + TcpRef::HEADER_LEN;
+            const size_t len = fixedLen + m_optionsLen + *m_payloadLen;
             if (m_buf.size() < len) {
                 return std::nullopt;
             }
-            m_ref.recalcChecksum(m_l3, m_buf.subspan(headerLen, *m_payloadLen));
+            m_ref.recalcChecksum(m_l3, m_buf.subspan(fixedLen, m_optionsLen + *m_payloadLen));
             if constexpr (std::is_same_v<L3, IpRef>) {
                 m_l3.setTotalLen(len).recalcChecksum();
             } else {
@@ -333,6 +347,7 @@ namespace libxtun::net
         L3 m_l3;
         TcpRef m_ref;
         std::span<std::byte> m_buf;
+        std::size_t m_optionsLen = 0;
         std::optional<std::size_t> m_payloadLen = 0;
     };
 
