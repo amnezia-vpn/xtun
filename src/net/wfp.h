@@ -72,6 +72,8 @@ namespace libxtun::wfp
         libxtun_error addSublayer() noexcept;
         libxtun_error addFilter(const GUID &layer, const FWP_ACTION_TYPE action, const UINT8 weight,
                                 std::span<FWPM_FILTER_CONDITION> conditions, const wchar_t *name) noexcept;
+        // Permit traffic of all processes started from the EXE that runs xtun.
+        libxtun_error permitOwnProcess(const GUID &layer, UINT8 weight, const wchar_t *name) noexcept;
         // Only return or delete filters that have provider's key.
         ResultXtun<std::vector<FilterInfo>> getInstalledFilters();
         libxtun_error deleteFilters();

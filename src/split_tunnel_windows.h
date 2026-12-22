@@ -61,7 +61,7 @@ namespace libxtun
         // An error keeps traffic blocked; the next network event retries the update.
         libxtun_error updateAddresses() override;
 
-        // Block connections for all apps while the driver settings are being changed.
+        // Block connections for all apps except xtun while the driver settings are being changed.
         // Existing connections can also be blocked when WFP checks them again.
         libxtun_error setTrafficBlocked(bool blocked) override;
 

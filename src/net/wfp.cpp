@@ -7,6 +7,7 @@
 #include <fwpmtypes.h>
 #include <winerror.h>
 
+#include <array>
 #include <memory>
 #include <span>
 #include <utility>
@@ -192,6 +193,30 @@ namespace libxtun::wfp
         }
 
         return LIBXTUN_OK;
+    }
+
+    libxtun_error WfpEngine::permitOwnProcess(const GUID &layer, const UINT8 weight, const wchar_t *name) noexcept
+    {
+        std::array<wchar_t, MAX_PATH> path {};
+        if (::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())) == 0) {
+            m_log.error("WFP: cannot read this program's path to allow its own traffic: ", osError(::GetLastError()));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+
+        FWP_BYTE_BLOB *rawAppId = nullptr;
+        if (const DWORD result = ::FwpmGetAppIdFromFileName(path.data(), &rawAppId); result != ERROR_SUCCESS) {
+            m_log.error("WFP: cannot get this program's AppID to allow its own traffic: ", osError(result));
+            return LIBXTUN_ERR_SYSTEM;
+        }
+        const std::unique_ptr<FWP_BYTE_BLOB, FwpmMemoryDeleter> appId(rawAppId);
+
+        FWPM_FILTER_CONDITION condition {};
+        condition.fieldKey = FWPM_CONDITION_ALE_APP_ID;
+        condition.matchType = FWP_MATCH_EQUAL;
+        condition.conditionValue.type = FWP_BYTE_BLOB_TYPE;
+        condition.conditionValue.byteBlob = appId.get();
+
+        return addFilter(layer, FWP_ACTION_PERMIT, weight, std::span(&condition, 1), name);
     }
 
     ResultXtun<std::vector<FilterInfo>> WfpEngine::getInstalledFilters()
