@@ -516,9 +516,14 @@ namespace libxtun
         loopback.conditionValue.uint32 = FWP_CONDITION_FLAG_IS_LOOPBACK;
         for (const GUID &layer : { FWPM_LAYER_ALE_AUTH_CONNECT_V4, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
                                    FWPM_LAYER_ALE_AUTH_CONNECT_V6, FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6 }) {
-            // The higher weight wins in this sublayer, so loopback passes and the rest is blocked.
+            // The higher weight wins in this sublayer, so loopback and xtun pass and the rest is blocked.
             if (const auto error = session->addFilter(layer, FWP_ACTION_PERMIT, 1, std::span(&loopback, 1),
                                                       L"xtun Split Tunnel Guard Loopback");
+                error != LIBXTUN_OK) {
+                return error;
+            }
+            // The proxy runs in this process and may be sending its handshake right now.
+            if (const auto error = session->permitOwnProcess(layer, 1, L"xtun Split Tunnel Guard Own Process");
                 error != LIBXTUN_OK) {
                 return error;
             }

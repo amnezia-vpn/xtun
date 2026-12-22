@@ -197,7 +197,8 @@ namespace libxtun
                 if (auto result = allowLoopback(layer); result != LIBXTUN_OK) {
                     return result;
                 }
-                if (auto result = allowAppTraffic(layer); result != LIBXTUN_OK) {
+                if (auto result = m_wfp->permitOwnProcess(layer, WEIGHT_PASS, L"Allow app traffic");
+                    result != LIBXTUN_OK) {
                     return result;
                 }
                 if (auto result = allowDhcp(layer, layers.family); result != LIBXTUN_OK) {
@@ -321,32 +322,6 @@ namespace libxtun
 
         return m_wfp->addFilter(layer, FWP_ACTION_PERMIT, WEIGHT_PASS, std::span(&condition, 1),
                                 L"Allow loopback traffic");
-    }
-
-    libxtun_error WindowsKillswitch::allowAppTraffic(const GUID &layer) noexcept
-    {
-        std::array<wchar_t, MAX_PATH> path {};
-        if (::GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size())) == 0)
-        {
-            m_log.error("killswitch: cannot read this program's path to allow its own traffic: ",
-                        osError(::GetLastError()));
-            return LIBXTUN_ERR_SYSTEM;
-        }
-
-        FWP_BYTE_BLOB *rawAppId = nullptr;
-        if (const DWORD result = ::FwpmGetAppIdFromFileName(path.data(), &rawAppId); result != ERROR_SUCCESS) {
-            m_log.error("killswitch: cannot get this program's AppID to allow its own traffic: ", osError(result));
-            return LIBXTUN_ERR_SYSTEM;
-        }
-        const std::unique_ptr<FWP_BYTE_BLOB, wfp::FwpmMemoryDeleter> appId(rawAppId);
-
-        FWPM_FILTER_CONDITION condition {};
-        condition.fieldKey = FWPM_CONDITION_ALE_APP_ID;
-        condition.matchType = FWP_MATCH_EQUAL;
-        condition.conditionValue.type = FWP_BYTE_BLOB_TYPE;
-        condition.conditionValue.byteBlob = appId.get();
-
-        return m_wfp->addFilter(layer, FWP_ACTION_PERMIT, WEIGHT_PASS, std::span(&condition, 1), L"Allow app traffic");
     }
 
     libxtun_error WindowsKillswitch::allowDhcp(const GUID &layer, int family) noexcept

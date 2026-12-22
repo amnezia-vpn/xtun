@@ -50,7 +50,6 @@ namespace libxtun
                                     const std::vector<net::IpPrefix> &excludes);
         libxtun_error allowTunnel(const GUID &layer, const GUID &field, std::uint64_t luidValue) noexcept;
         libxtun_error allowLoopback(const GUID &layer) noexcept;
-        libxtun_error allowAppTraffic(const GUID &layer) noexcept;
         libxtun_error allowDhcp(const GUID &layer, int family) noexcept;
         libxtun_error allowDns(const GUID &layer, int family, const std::vector<net::IpAddress> &dnsServers,
                                const std::vector<net::IpPrefix> &prefixes, const std::vector<net::IpPrefix> &excludes,

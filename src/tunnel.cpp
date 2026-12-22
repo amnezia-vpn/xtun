@@ -371,9 +371,9 @@ namespace libxtun
         m_log.info("uplink changed");
         // The driver needs the TUN addresses and the addresses of the physical Internet interface.
         // The second ones change, for example, after switching from Wi-Fi to Ethernet.
-        // Update them before the proxy reconnects: while they change, all traffic is blocked for a moment,
-        // and a handshake sent at that time would be lost.
-        // On error all apps stay blocked; the next network event tries again.
+        // Update them before the proxy reconnects: while they change, all other apps are blocked for a moment,
+        // and the Windows DNS service too. A proxy that connects by a server name would fail at that time.
+        // On error all other apps stay blocked; the next network event tries again.
         if (m_splitTunnel) {
             m_splitTunnel->updateAddresses();
         }

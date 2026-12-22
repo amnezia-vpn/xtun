@@ -4,7 +4,8 @@
 // xtun_split_probe <tcp|udp> <ip> <port> <tunnel-ip> [--wait <event>]
 //     Connect to <ip>:<port> and exit with the path that the connection took:
 //     CONNECTED_VIA_TUNNEL if the local address is <tunnel-ip>, CONNECTED_ELSEWHERE otherwise,
-//     or the socket error, for example WSAEACCES when a firewall rule blocks the connection.
+//     or the socket error, for example WSAEACCES when a firewall rule blocks the connection
+//     or WSAETIMEDOUT when the server does not answer.
 //     With --wait, wait for the named event before connecting.
 // xtun_split_probe spawn <exe> <args>...
 //     Run <exe> with <args> as a child process and exit with its exit code.
@@ -89,15 +90,18 @@ namespace
         FD_SET(sock, &connected);
         FD_SET(sock, &failed);
         const timeval wait { CONNECT_WAIT_MS / 1000, (CONNECT_WAIT_MS % 1000) * 1000 };
-        if (::select(0, nullptr, &connected, &failed, &wait) == SOCKET_ERROR) {
+        const int ready = ::select(0, nullptr, &connected, &failed, &wait);
+        if (ready == SOCKET_ERROR) {
             return ::WSAGetLastError();
+        }
+        if (ready == 0) {
+            return WSAETIMEDOUT;
         }
         int error = 0;
         int size = sizeof(error);
         if (::getsockopt(sock, SOL_SOCKET, SO_ERROR, reinterpret_cast<char *>(&error), &size) != 0) {
             return ::WSAGetLastError();
         }
-        // No answer in time is not an error here: the local address is already chosen.
         return error;
     }
 
