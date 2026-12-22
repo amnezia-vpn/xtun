@@ -252,25 +252,27 @@ TEST(Dns, EqualSetChangesNothing)
 #if defined(_WIN32)
 TEST(DnsWindows, NetshFallbackWorks)
 {
-    if (!libxtun::test::privileged()) {
+    using namespace libxtun;
+
+    if (!test::privileged()) {
         GTEST_SKIP() << "skipped: creating an adapter requires Administrator";
     }
-    libxtun::test::Logger logger;
-    const libxtun::Log log(libxtun::test::Logger::tunnelLog, &logger);
+    test::Logger logger;
+    const Log log(test::Logger::tunnelLog, &logger);
 
-    libxtun::test::TunOpts opts;
+    test::TunOpts opts;
     const auto tun = Tunnel::fromOpts(opts.parsed(), log);
     ASSERT_TRUE(tun) << tun.error();
-    const std::optional<Adapter> adapter = adapterOf(tun.value()->name());
+    const std::optional<test::Adapter> adapter = test::adapterOf(tun.value()->name());
     ASSERT_TRUE(adapter) << "could not find the adapter " << tun.value()->name();
 
-    libxtun::WindowsDns dns(adapter->ifIndex, adapter->guid, nullptr, log);
-    const std::vector<libxtun::net::IpAddress> resolvers { *libxtun::net::IpAddress::parse(ROUTED_DNS),
-                                                           *libxtun::net::IpAddress::parse("2001:db8::53") };
+    WindowsDns dns(adapter->ifIndex, adapter->guid, nullptr, log);
+    const std::vector<net::IpAddress> resolvers { *net::IpAddress::parse(TUNNEL_DEFAULT_DNS),
+                                                  *net::IpAddress::parse("2001:db8::53") };
     ASSERT_EQ(dns.apply(resolvers), LIBXTUN_OK);
-    expectResolvers(*tun.value(), Resolvers { { ROUTED_DNS, "2001:db8::53" }, {} });
+    expectResolvers(*tun.value(), test::Resolvers { { TUNNEL_DEFAULT_DNS, "2001:db8::53" }, {} });
 
     dns.revert();
-    expectResolvers(*tun.value(), Resolvers {});
+    expectResolvers(*tun.value(), test::Resolvers {});
 }
 #endif

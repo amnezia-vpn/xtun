@@ -11,6 +11,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -135,6 +136,13 @@ namespace
                 GTEST_SKIP() << reason;
             }
 
+            const std::vector<test::Setup> setups = test::loadSetups();
+            const auto awg = std::ranges::find(setups, LIBXTUN_PROXY_PROTO_AWG, &test::Setup::proto);
+            if (awg == setups.end()) {
+                GTEST_SKIP() << "skipped: tests/secrets/awg.conf is required";
+            }
+            m_setup = *awg;
+
             // CMake builds xtun_split_probe.exe next to xtun_tests.exe.
             std::wstring self(MAX_PATH, L'\0');
             self.resize(::GetModuleFileNameW(nullptr, self.data(), static_cast<DWORD>(self.size())));
@@ -159,7 +167,7 @@ namespace
 
         void TearDown() override
         {
-            // Free the proxy here even after a failed ASSERT, so it stops before the logger and the server go away.
+            // Free the proxy here even after a failed ASSERT, so it stops before the logger goes away.
             libxtun_tunnel_detach_proxy(&m_tunnel, &m_proxy);
             libxtun_proxy_free(&m_proxy);
             libxtun_tunnel_free(&m_tunnel);
@@ -178,10 +186,9 @@ namespace
             ASSERT_EQ(libxtun_tunnel_new(&m_tunnel, &m_opts.get()), LIBXTUN_OK);
         }
 
-        // Attach a new local AWG proxy and wait until it connects.
+        // Attach a new AWG proxy and wait until it connects.
         void attachProxy()
         {
-            m_setup.wrapper->wrapProxy(m_proxy);
             m_log.wrapProxy(m_proxy);
             m_status.wrapProxy(m_proxy);
             ASSERT_EQ(libxtun_proxy_new(&m_proxy, m_setup.proto, m_setup.clientA.c_str(), nullptr), LIBXTUN_OK);
@@ -209,8 +216,8 @@ namespace
             return ProbeProcess(app, tcpArgs()).finish();
         }
 
-        // The first setup is awg_local: an AWG server inside this test process.
-        test::Setup m_setup = test::SetupBuilder().withRoutes({ "0.0.0.0/0" }).build().front();
+        // AllowedIPs of this config must cover the address in tcpArgs(), for example 0.0.0.0/0.
+        test::Setup m_setup {};
         test::Logger m_log { "client" };
         test::StatusChecker m_status;
         test::TunOpts m_opts;
