@@ -22,6 +22,11 @@
 
 namespace libxtun
 {
+    namespace
+    {
+        constexpr const char *TUN_NAME = "xtun";
+    }
+
     libxtun_error LinuxTunDevice::open()
     {
         int fd = ::open("/dev/net/tun", O_RDWR | O_CLOEXEC);
@@ -33,12 +38,12 @@ namespace libxtun
         struct ifreq ifr;
         std::memset(&ifr, 0, sizeof(ifr));
         ifr.ifr_flags = IFF_TUN | IFF_NO_PI;
-        std::strncpy(ifr.ifr_name, "xtun", IFNAMSIZ - 1);
+        std::strncpy(ifr.ifr_name, TUN_NAME, IFNAMSIZ - 1);
 
         if (::ioctl(fd, TUNSETIFF, &ifr) < 0) {
             const int error = errno;
             ::close(fd);
-            m_log.error("TUN: cannot create the TUN interface \"xtun\": ", osError(error));
+            m_log.error("TUN: cannot create the TUN interface \"", TUN_NAME, "\": ", osError(error));
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
 
@@ -249,7 +254,7 @@ namespace libxtun
 
         m_monitorFd = ::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
         if (m_monitorFd < 0) {
-            m_log.warning("TUN: cannot open a netlink socket to watch link state and MTU changes: ", osError(errno));
+            m_log.error("TUN: cannot open a netlink socket to watch link state and MTU changes: ", osError(errno));
             m_listener = nullptr;
             return;
         }
@@ -259,7 +264,7 @@ namespace libxtun
         addr.nl_family = AF_NETLINK;
         addr.nl_groups = RTMGRP_LINK;
         if (::bind(m_monitorFd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0) {
-            m_log.warning("TUN: cannot subscribe to link state and MTU changes: ", osError(errno));
+            m_log.error("TUN: cannot subscribe to link state and MTU changes: ", osError(errno));
             ::close(m_monitorFd);
             m_monitorFd = -1;
             m_listener = nullptr;
@@ -268,7 +273,7 @@ namespace libxtun
 
         m_monitorCancelFd = ::eventfd(0, EFD_CLOEXEC);
         if (m_monitorCancelFd < 0) {
-            m_log.warning("TUN: cannot create an event to stop watching link state and MTU changes: ", osError(errno));
+            m_log.error("TUN: cannot create an event to stop watching link state and MTU changes: ", osError(errno));
             ::close(m_monitorFd);
             m_monitorFd = -1;
             m_listener = nullptr;

@@ -164,12 +164,8 @@ namespace libxtun
         addAttr(&req.nlh, IFA_ADDRESS, octets.data(), static_cast<int>(octets.size()));
         
         if (int rc = nlSend(&req.nlh); rc != 0) {
-            if (add) {
-                m_log.error("interface: cannot add address ", prefix.toString(), " to the TUN interface: ", osError(-rc));
-            } else {
-                m_log.warning("interface: cannot remove address ", prefix.toString(),
-                              " from the TUN interface: ", osError(-rc));
-            }
+            m_log.error("interface: cannot ", add ? "add" : "remove", " address ", prefix.toString(),
+                        add ? " to" : " from", " the TUN interface: ", osError(-rc));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -208,13 +204,11 @@ namespace libxtun
         addAttr(&req.nlh, RTA_OIF, &oif, sizeof(oif));
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
-            if (add) {
-                m_log.error("route: cannot add route to ", prefix.toString(),
-                            " through the TUN interface: ", osError(-rc));
-            } else {
-                m_log.warning("route: cannot remove route to ", prefix.toString(),
-                              " through the TUN interface: ", osError(-rc));
+            if (!add && rc == -ESRCH) {
+                return LIBXTUN_OK;
             }
+            m_log.error("route: cannot ", add ? "add" : "remove", " route to ", prefix.toString(),
+                        " through the TUN interface: ", osError(-rc));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;
@@ -265,10 +259,12 @@ namespace libxtun
         }
 
         if (int rc = nlSend(&req.nlh); rc != 0) {
-            if (add) {
-                m_log.error("route: cannot add ", family == AF_INET6 ? "IPv6" : "IPv4", " routing rule with priority ",
-                            priority, dst != nullptr ? " for " + dst->toString() : "", ": ", osError(-rc));
+            if (!add && rc == -ENOENT) {
+                return LIBXTUN_OK;
             }
+            m_log.error("route: cannot ", add ? "add" : "remove", family == AF_INET6 ? " IPv6" : " IPv4",
+                        " routing rule with priority ", priority, dst != nullptr ? " for " + dst->toString() : "", ": ",
+                        osError(-rc));
             return LIBXTUN_ERR_SYSTEM;
         }
         return LIBXTUN_OK;

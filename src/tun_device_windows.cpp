@@ -9,6 +9,9 @@ namespace libxtun
 {
     namespace
     {
+        constexpr const char *TUN_NAME = "xtun";
+        constexpr const wchar_t *TUN_NAME_W = L"xtun";
+
         class RunGuard
         {
         public:
@@ -38,15 +41,15 @@ namespace libxtun
         }
         (void)openAdapter;
 
-        m_adapter = createAdapter(L"xtun", L"WireGuard", nullptr);
+        m_adapter = createAdapter(TUN_NAME_W, L"WireGuard", nullptr);
         if (m_adapter == nullptr) {
-            m_log.error("TUN: cannot create the network adapter \"xtun\": ", osError(GetLastError()));
+            m_log.error("TUN: cannot create the network adapter \"", TUN_NAME, "\": ", osError(GetLastError()));
             FreeLibrary(m_wintun);
             m_wintun = nullptr;
             return LIBXTUN_ERR_DEVICE_CREATE;
         }
 
-        m_name = "xtun";
+        m_name = TUN_NAME;
         if (auto rc = startWintunSession(startSession, getReadWaitEvent); rc != LIBXTUN_OK) {
             return rc;
         }
@@ -201,8 +204,8 @@ namespace libxtun
         if (const DWORD rc =
                     NotifyRouteChange2(AF_UNSPEC, &WindowsTunDevice::onRouteChangeCb, this, FALSE, &m_routeNotify);
             rc != NO_ERROR) {
-            m_log.warning("TUN: cannot watch route changes, switching to another network will not be handled: ",
-                          osError(rc));
+            m_log.error("TUN: cannot watch route changes, switching to another network will not be handled: ",
+                        osError(rc));
         }
     }
 

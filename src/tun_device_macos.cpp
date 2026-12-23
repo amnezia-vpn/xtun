@@ -295,8 +295,7 @@ namespace libxtun
 
         m_monitorFd = ::socket(AF_ROUTE, SOCK_RAW, AF_UNSPEC);
         if (m_monitorFd < 0) {
-            m_log.warning("TUN: cannot open a routing socket to watch link state, MTU and route changes: ",
-                          osError(errno));
+            m_log.error("TUN: cannot open a routing socket to watch link state, MTU and route changes: ", osError(errno));
             m_listener = nullptr;
             return;
         }

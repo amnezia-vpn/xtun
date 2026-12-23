@@ -252,13 +252,8 @@ namespace libxtun
         int fd = ::socket(PF_ROUTE, SOCK_RAW, 0);
         if (fd < 0) {
             const int error = errno;
-            const std::string message = std::string("route: cannot open a routing socket to ") + (add ? "add" : "remove")
-                    + " route to " + routeText(family, dst, prefix, gw, flags, index) + ": " + osError(error);
-            if (add) {
-                m_log.error(message);
-            } else {
-                m_log.warning(message);
-            }
+            m_log.error("route: cannot open a routing socket to ", add ? "add" : "remove", " route to ",
+                        routeText(family, dst, prefix, gw, flags, index), ": ", osError(error));
             return LIBXTUN_ERR_SYSTEM;
         }
         ::shutdown(fd, SHUT_RD);
@@ -275,13 +270,8 @@ namespace libxtun
         if (!add && e == ESRCH) {
             return LIBXTUN_OK;
         }
-        const std::string message = std::string("route: cannot ") + (add ? "add" : "remove") + " route to "
-                + routeText(family, dst, prefix, gw, flags, index) + ": " + osError(e);
-        if (add) {
-            m_log.error(message);
-        } else {
-            m_log.warning(message);
-        }
+        m_log.error("route: cannot ", add ? "add" : "remove", " route to ",
+                    routeText(family, dst, prefix, gw, flags, index), ": ", osError(e));
         return LIBXTUN_ERR_SYSTEM;
     }
 

@@ -61,7 +61,7 @@ namespace libxtun
         if (rc == NO_ERROR || rc == ERROR_NOT_FOUND) {
             return LIBXTUN_OK;
         }
-        m_log.warning("interface: cannot remove address ", prefix.toString(), " from the TUN interface: ", osError(rc));
+        m_log.error("interface: cannot remove address ", prefix.toString(), " from the TUN interface: ", osError(rc));
         return LIBXTUN_ERR_SYSTEM;
     }
 
@@ -131,11 +131,8 @@ namespace libxtun
         }
         const std::string target = uplink != nullptr ? "via gateway " + uplink->gateway.toString() + " outside the VPN"
                                                      : "through the TUN interface";
-        if (add) {
-            m_log.error("route: cannot add route to ", prefix.toString(), " ", target, ": ", osError(rc));
-        } else {
-            m_log.warning("route: cannot remove route to ", prefix.toString(), " ", target, ": ", osError(rc));
-        }
+        m_log.error("route: cannot ", add ? "add" : "remove", " route to ", prefix.toString(), " ", target, ": ",
+                    osError(rc));
         return LIBXTUN_ERR_SYSTEM;
     }
 
