@@ -1,6 +1,7 @@
 #include "net/icmp.h"
 #include "net/ip.h"
 #include "net/packet_builder.h"
+#include "net/tcp.h"
 #include "util/guaranteed.h"
 #include <algorithm>
 #include <array>
@@ -159,6 +160,79 @@ TEST(NetPacketBuilder, CreatesValidUdp6)
                                                std::memcpy(s.data(), "ping", 4);
                                                return 4;
                                            })
+                                           .finish());
+
+    EXPECT_TRUE(std::ranges::equal(packet, expected));
+}
+
+TEST(NetPacketBuilder, CreatesValidTcp)
+{
+    // clang-format off
+    const auto expected = makeBytes(
+        // IPv4 bytes
+        0x45, 0x00, 0x00, 0x34,
+        0x12, 0x34, 0x00, 0x00,
+        0x40, 0x06, 0x54, 0x8e,
+        0x0a, 0x00, 0x00, 0x01,
+        0x0a, 0x00, 0x00, 0x02,
+        // TCP bytes: sport 443, dport 12345, data offset 8, SYN+ACK
+        0x01, 0xbb, 0x30, 0x39,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x80, 0x12, 0x00, 0x00,
+        0x29, 0x5b, 0x00, 0x00,
+        // TCP options bytes: MSS 1380, SACK-permitted, window scale 7
+        0x02, 0x04, 0x05, 0x64,
+        0x01, 0x01, 0x04, 0x02,
+        0x01, 0x03, 0x03, 0x07
+    );
+    // clang-format on
+
+    std::array<std::byte, 1500> buf {};
+
+    auto packet = test::guaranteed(net::PacketBuilder(buf)
+                                           .ip(addr("10.0.0.1"), addr("10.0.0.2"))
+                                           .withHeader([](net::IpRef &h) { h.setIdentification(0x1234); })
+                                           .tcp(443, 12345)
+                                           .withHeader([](net::TcpRef &h) { h.setFlags(net::TcpFlag::SYN | net::TcpFlag::ACK); })
+                                           .withOptions(std::span(expected).last(12))
+                                           .finish());
+
+    EXPECT_TRUE(std::ranges::equal(packet, expected));
+}
+
+TEST(NetPacketBuilder, CreatesValidTcp6)
+{
+    // clang-format off
+    const auto expected = makeBytes(
+        // IPv6 bytes
+        0x60, 0x01, 0x23, 0x45,
+        0x00, 0x20, 0x06, 0x40,
+        0xfd, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
+        0xfd, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02,
+        // TCP bytes: sport 443, dport 12345, data offset 8, SYN+ACK
+        0x01, 0xbb, 0x30, 0x39,
+        0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00,
+        0x80, 0x12, 0x00, 0x00,
+        0x43, 0x59, 0x00, 0x00,
+        // TCP options bytes: MSS 1380, SACK-permitted, window scale 7
+        0x02, 0x04, 0x05, 0x64,
+        0x01, 0x01, 0x04, 0x02,
+        0x01, 0x03, 0x03, 0x07
+    );
+    // clang-format on
+
+    std::array<std::byte, 1500> buf {};
+
+    auto packet = test::guaranteed(net::PacketBuilder(buf)
+                                           .ip6(addr("fd00::1"), addr("fd00::2"))
+                                           .withHeader([](net::Ip6Ref &h) { h.setFlowLabel(0x12345); })
+                                           .tcp(443, 12345)
+                                           .withHeader([](net::TcpRef &h) { h.setFlags(net::TcpFlag::SYN | net::TcpFlag::ACK); })
+                                           .withOptions(std::span(expected).last(12))
                                            .finish());
 
     EXPECT_TRUE(std::ranges::equal(packet, expected));

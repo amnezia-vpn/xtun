@@ -8,6 +8,7 @@ set(XTUN_TEST_SOURCES
     test_dns.cpp
     test_killswitch.cpp
     test_net_dns.cpp
+    test_net_flow_key.cpp
     test_net_ip.cpp
     test_net_socket.cpp
     test_net_packet_builder.cpp
