@@ -1,7 +1,6 @@
 #ifndef TEST_PATH_PROBE_MACOS_H
 #define TEST_PATH_PROBE_MACOS_H
 
-#include "health/dns_query.h"
 #include "os.h"
 #include "path_probe.h"
 #include "util/spawn.h"
@@ -66,21 +65,10 @@ namespace libxtun::test
             return WEXITSTATUS(status);
         }
 
-        inline bool answered(const std::string &host, std::uint16_t port, bool tcp)
+        // If pf lets the connection out, it always opens: the Xray proxy accepts TCP to any address.
+        inline bool answered(const std::string &host, std::uint16_t port)
         {
-            if (tcp) {
-                return tcpConnect(host, port, ANSWER_WAIT).error == 0;
-            }
-
-            const ConnectedSocket udp = udpConnect(host, port);
-            const health::DnsQuery query(0x1234, 0xdeadbeef);
-            if (udp.error != 0 || ::send(udp.fd.get(), query.bytes().data(), query.bytes().size(), 0) < 0) {
-                return false;
-            }
-            ::pollfd ready { udp.fd.get(), POLLIN, 0 };
-            std::array<std::byte, 512> reply {};
-            return ::poll(&ready, 1, static_cast<int>(ANSWER_WAIT.count())) > 0
-                    && ::recv(udp.fd.get(), reply.data(), reply.size(), 0) > 0;
+            return tcpConnect(host, port, ANSWER_WAIT).error == 0;
         }
 
         inline std::string defaultInterface()
@@ -156,7 +144,7 @@ namespace libxtun::test
         const bool dns = tcp || port == DNS_PORT;
         const auto sendProbe = [&](unsigned bypass) {
             const int probeCode = tcp ? tcpProbe(to.host, port, bypass) : udpProbe(to.host, port, bypass);
-            if (dns && probeCode == CONNECTED_VIA_TUNNEL && !internal::answered(to.host, port, tcp)) {
+            if (dns && probeCode == CONNECTED_VIA_TUNNEL && !internal::answered(to.host, port)) {
                 return EPERM;
             }
             return probeCode;

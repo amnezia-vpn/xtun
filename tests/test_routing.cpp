@@ -23,9 +23,6 @@ TEST_P(RoutingSetup, ProxyTrafficDoesNotLoopIntoTunnel)
     if (!test::privileged()) {
         GTEST_SKIP() << "skipped: creating a tun device requires root/Administrator";
     }
-    if (setup.name != "awg_real") {
-        GTEST_SKIP() << "skipped: the local endpoint is delivered by the kernel's local table before any rule";
-    }
 
     test::Logger log;
     const auto configured = Proxy::create(setup.proto, setup.clientA.c_str(), log.defaultCallbacks());

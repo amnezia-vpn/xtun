@@ -125,8 +125,6 @@ namespace
         std::uint16_t port = PROBE_PORT;
     };
 
-    constexpr const char *LOCAL_SETUP = "awg_local";
-
     const Destination UNROUTED_HOST_V4 { "unrouted host v4", libxtun::test::probeAddress(1) };
     const Destination CONFIGURED_DNS { "configured DNS server", libxtun::test::probeAddress(0) };
     const Destination CONFIGURED_UNROUTED_DNS { "configured DNS server outside the routes", "192.0.2.53" };
@@ -135,7 +133,6 @@ namespace
     const Destination UNCONFIGURED_DNS { "unconfigured DNS server", libxtun::test::probeAddress(1) };
     const std::string SPLIT_PREFIX = ROUTED_HOST_V4.host + "/32";
     const std::vector<std::string> FULL_ROUTES { "0.0.0.0/0" };
-    const std::vector<std::string> SPLIT_ROUTES { SPLIT_PREFIX };
 
     const std::array FULL_TUNNEL_CASES {
         //                                                 before   up       no route detached freed
@@ -299,19 +296,20 @@ class KillswitchProfile : public libxtun::test::KillswitchTest,
                           public testing::WithParamInterface<std::tuple<libxtun_killswitch_mode, test::Setup>>
 {
 protected:
-    void checkLifecycle(const libxtun_proxy_opts *proxyOpts, std::span<const ProbeCase> allCases)
+    void checkLifecycle(const libxtun_proxy_opts *proxyOpts, std::vector<std::string> dns,
+                        std::span<const ProbeCase> allCases)
     {
         const auto &[mode, setup] = GetParam();
 
         std::vector<ProbeCase> cases(allCases.begin(), allCases.end());
-        if (setup.name != LOCAL_SETUP) {
+        if (setup.proto != LIBXTUN_PROXY_PROTO_XRAY) {
             std::erase_if(cases, [](const ProbeCase &probeCase) {
                 return probeCase.port == DNS_PORT || probeCase.port == DNS_TLS_PORT;
             });
         }
 
         libxtun::test::TunOpts tunOpts;
-        tunOpts.killswitchMode(mode).dnsExceptions({ EXCEPTED_DNS.host });
+        tunOpts.killswitchMode(mode).dns(dns).dnsExceptions({ EXCEPTED_DNS.host });
 
         libxtun::test::Logger log("client");
         libxtun::test::StatusChecker status;
@@ -369,7 +367,7 @@ class KillswitchFullTunnel : public KillswitchProfile
 
 TEST_P(KillswitchFullTunnel, Lifecycle)
 {
-    checkLifecycle(nullptr, FULL_TUNNEL_CASES[std::get<0>(GetParam())]);
+    checkLifecycle(nullptr, { CONFIGURED_DNS.host }, FULL_TUNNEL_CASES[std::get<0>(GetParam())]);
 }
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchFullTunnel,
@@ -389,7 +387,8 @@ TEST_P(KillswitchSplitTunnel, Lifecycle)
 {
     const char *includes[] = { SPLIT_PREFIX.c_str(), nullptr };
     const libxtun_proxy_opts splitRoutes { .size = sizeof(libxtun_proxy_opts), .includeRoutes = includes };
-    checkLifecycle(&splitRoutes, SPLIT_TUNNEL_CASES[std::get<0>(GetParam())]);
+    checkLifecycle(&splitRoutes, { CONFIGURED_DNS.host, CONFIGURED_UNROUTED_DNS.host },
+                   SPLIT_TUNNEL_CASES[std::get<0>(GetParam())]);
 }
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchSplitTunnel,
@@ -411,7 +410,7 @@ TEST_P(KillswitchExclude, Lifecycle)
     const std::string excludedDns = CONFIGURED_EXCLUDED_DNS.host + "/32";
     const char *excludes[] = { excludedHost.c_str(), excludedDns.c_str(), nullptr };
     const libxtun_proxy_opts excludeHosts { .size = sizeof(libxtun_proxy_opts), .excludeRoutes = excludes };
-    checkLifecycle(&excludeHosts, EXCLUDE_CASES[std::get<0>(GetParam())]);
+    checkLifecycle(&excludeHosts, { CONFIGURED_EXCLUDED_DNS.host }, EXCLUDE_CASES[std::get<0>(GetParam())]);
 }
 
 INSTANTIATE_TEST_SUITE_P(Killswitch, KillswitchExclude,

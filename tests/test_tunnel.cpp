@@ -358,7 +358,7 @@ TEST_F(TunnelRollbackOpts, FailedAttachRestoresThePreviousSet)
                                            .dnsServers = addresses({ "203.0.113.53" }),
                                            .mtu = INVALID_MTU });
     test::TunOpts opts;
-    opts.killswitchMode(LIBXTUN_KILLSWITCH_MODE_SOFT);
+    opts.killswitchMode(LIBXTUN_KILLSWITCH_MODE_SOFT).ifaddrs({ test::DEFAULT_IFADDR });
     const auto tunnel = Tunnel::fromOpts(opts.parsed(), Log(test::Logger::tunnelLog, &m_log));
     ASSERT_TRUE(tunnel) << "Tunnel::fromOpts failed with " << tunnel.error() << " error code";
 
@@ -381,7 +381,7 @@ TEST_F(TunnelRollbackOpts, FailedFirstAttachLeavesNothingApplied)
                                                .dnsServers = addresses({ "203.0.113.53" }),
                                                .mtu = INVALID_MTU });
     test::TunOpts opts;
-    opts.killswitchMode(LIBXTUN_KILLSWITCH_MODE_SOFT);
+    opts.killswitchMode(LIBXTUN_KILLSWITCH_MODE_SOFT).ifaddrs({ test::DEFAULT_IFADDR });
     const auto tunnel = Tunnel::fromOpts(opts.parsed(), Log(test::Logger::tunnelLog, &m_log));
     ASSERT_TRUE(tunnel) << "Tunnel::fromOpts failed with " << tunnel.error() << " error code";
 
