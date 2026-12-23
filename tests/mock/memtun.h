@@ -2,9 +2,9 @@
 #define TEST_MEMTUN_H
 
 #include "net/ip.h"
-#include "responder.h"
 #include "tunnel_io.h"
 
+#include <algorithm>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
@@ -45,21 +45,6 @@ namespace libxtun::test
         int write(std::span<const std::byte> packet) override
         {
             std::lock_guard<std::mutex> lock(m_mutex);
-
-            if (auto reply = Responder::replyIcmp(packet); !reply.empty()) {
-                m_in.push_back(reply);
-                m_cond.notify_all();
-            }
-
-            if (auto reply = Responder::replyTcpSyn(packet); !reply.empty()) {
-                m_in.push_back(reply);
-                m_cond.notify_all();
-            }
-
-            if (auto reply = Responder::replyDns(packet); !reply.empty()) {
-                m_in.push_back(reply);
-                m_cond.notify_all();
-            }
 
             m_out.emplace_back(packet.data(), packet.data() + packet.size());
             m_cond.notify_all();

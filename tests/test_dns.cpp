@@ -88,7 +88,6 @@ protected:
     void createTunnel(const libxtun::Tunnel::Opts &opts)
     {
         using namespace libxtun;
-        const auto &setup = GetParam();
 
         auto tun = Tunnel::fromOpts(opts, m_log);
         ASSERT_TRUE(tun) << tun.error();

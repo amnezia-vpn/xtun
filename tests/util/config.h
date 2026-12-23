@@ -12,7 +12,6 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
-#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -20,38 +19,13 @@
 
 namespace
 {
-    template<typename... A> std::string formatString(const char *fmt, A... args)
-    {
-        int len = std::snprintf(nullptr, 0, fmt, args...);
-        if (len < 0) {
-            return {};
-        }
-
-        std::string str(len, '\0');
-        std::snprintf(&str[0], str.size() + 1, fmt, args...);
-        return str;
-    }
-
-    std::string join(const std::vector<std::string> list, const std::string sep = ", ")
-    {
-        if (list.empty()) {
-            return {};
-        }
-
-        return std::accumulate(std::next(list.begin()), list.end(), list[0],
-                               [&sep](std::string acc, const std::string &next) { return std::move(acc) + sep + next; });
-    }
-
     template<typename T> inline constexpr auto parseAs = [](const std::string &s) { return T::parse(s).value(); };
 }
 
 namespace libxtun::test
 {
     constexpr const char *DEFAULT_IFADDR = "10.9.9.1";
-    constexpr const char *DEFAULT_IFADDR_PREFIX = "10.9.9.1/32";
-    constexpr const char *DEFAULT_ROUTE = "10.9.9.2";
-    constexpr const char *DEFAULT_ROUTE_PREFIX = "10.9.9.2/32";
-    constexpr uint16_t DEFAULT_PORT = 35777;
+    constexpr const char *DEFAULT_IFADDR_V6 = "fd7a:3c91:5e02:1::1/64";
 
     struct Setup
     {
@@ -63,7 +37,7 @@ namespace libxtun::test
 
     namespace detail
     {
-        inline std::optional<std::string> loadFromFile(const std::string& path)
+        inline std::optional<std::string> loadFromFile(const std::string &path)
         {
             std::ifstream f(path);
             if (!f) {
@@ -197,7 +171,7 @@ namespace libxtun::test
         libxtun_tunnel_opts m_opts {};
         std::vector<std::string> m_dns;
         std::vector<std::string> m_dnsExceptions;
-        std::vector<std::string> m_ifaddrs = { DEFAULT_IFADDR, "fd7a:3c91:5e02:1::1/64" };
+        std::vector<std::string> m_ifaddrs = { DEFAULT_IFADDR, DEFAULT_IFADDR_V6 };
         std::vector<std::string> m_excludedApps;
         std::string m_splitServiceName;
         std::vector<const char *> m_dnsPtrs, m_dnsExceptionsPtrs, m_ifaddrsPtrs, m_excludedAppsPtrs;
