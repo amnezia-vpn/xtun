@@ -1,8 +1,11 @@
 #include "dispatch/dispatcher.h"
 #include "mock/memproxy.h"
 #include "mock/memtun.h"
+#include "net/flow_key.h"
 #include "net/ip.h"
 #include "net/packet_builder.h"
+#include "net/sys.h"
+#include "net/tcp.h"
 #include "proxy.h"
 #include "util/guaranteed.h"
 #include "util/ip.h"
@@ -11,8 +14,10 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <gtest/gtest.h>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -59,8 +64,9 @@ namespace
         return merged;
     }
 
-    constexpr std::chrono::milliseconds ARRIVAL { 500 };
-    constexpr std::chrono::milliseconds SILENCE { 50 };
+    constexpr std::chrono::milliseconds ARRIVAL { 100 };
+    constexpr std::chrono::milliseconds SILENCE { 10 };
+    constexpr uint32_t ACK_NUMBER = 1000;
 }
 
 class DispatcherTraffic : public testing::Test
@@ -83,22 +89,35 @@ protected:
         return *m_proxies.back();
     }
 
-    std::vector<std::byte> send(const char *destination)
+    std::vector<std::byte> sendUdpPacket(const char *destination, uint16_t sport = 12345)
     {
         std::array<std::byte, 64> buf {};
         const auto packet = test::guaranteed(net::PacketBuilder(buf)
                                                      .ip(*net::IpAddress::parse("10.9.9.1"),
                                                          *net::IpAddress::parse(destination))
-                                                     .udp(12345, 53)
+                                                     .udp(sport, 53)
                                                      .finish());
         m_tun.injectPacket(packet);
         return { packet.begin(), packet.end() };
     }
 
-    static std::vector<std::byte> received(test::MemProxy &proxy, std::chrono::milliseconds timeout)
+    std::vector<std::byte> sendTcpPacket(const char *destination)
+    {
+        std::array<std::byte, 64> buf {};
+        const auto packet = test::guaranteed(net::PacketBuilder(buf)
+                                                     .ip(*net::IpAddress::parse("10.9.9.1"),
+                                                         *net::IpAddress::parse(destination))
+                                                     .tcp(12345, 443)
+                                                     .withHeader([](net::TcpRef &h) { h.setFlags(net::TcpFlag::ACK).setAckNumber(ACK_NUMBER); })
+                                                     .finish());
+        m_tun.injectPacket(packet);
+        return { packet.begin(), packet.end() };
+    }
+
+    template<typename T> static std::vector<std::byte> received(T &endpoint, std::chrono::milliseconds timeout)
     {
         std::array<std::byte, 1500> buf {};
-        const int n = proxy.waitForArrival(buf, timeout);
+        const int n = endpoint.waitForArrival(buf, timeout);
         return { buf.begin(), buf.begin() + n };
     }
 
@@ -158,10 +177,10 @@ TEST_F(DispatcherTraffic, PacketGoesToTheProxyThatIncludesIt)
     test::MemProxy &a = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
     test::MemProxy &b = attach({ .routes = prefixes({ "192.168.0.0/16" }) });
 
-    const auto sentA = send("10.1.1.1");
+    const auto sentA = sendUdpPacket("10.1.1.1");
     EXPECT_EQ(received(a, ARRIVAL), sentA) << "10.1.1.1 did not reach A";
     EXPECT_TRUE(received(b, SILENCE).empty()) << "10.1.1.1 reached B";
-    const auto sentB = send("192.168.1.1");
+    const auto sentB = sendUdpPacket("192.168.1.1");
     EXPECT_EQ(received(b, ARRIVAL), sentB) << "192.168.1.1 did not reach B";
     EXPECT_TRUE(received(a, SILENCE).empty()) << "192.168.1.1 reached A";
 }
@@ -171,10 +190,10 @@ TEST_F(DispatcherTraffic, LongestIncludeWins)
     test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
     test::MemProxy &b = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
 
-    const auto sentB = send("10.1.1.1");
+    const auto sentB = sendUdpPacket("10.1.1.1");
     EXPECT_EQ(received(b, ARRIVAL), sentB) << "10.1.1.1 did not reach B";
     EXPECT_TRUE(received(a, SILENCE).empty()) << "10.1.1.1 reached A";
-    const auto sentA = send("8.8.8.8");
+    const auto sentA = sendUdpPacket("8.8.8.8");
     EXPECT_EQ(received(a, ARRIVAL), sentA) << "8.8.8.8 did not reach A";
     EXPECT_TRUE(received(b, SILENCE).empty()) << "8.8.8.8 reached B";
 }
@@ -184,7 +203,7 @@ TEST_F(DispatcherTraffic, OldestProxyWinsTheSamePrefix)
     test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
     test::MemProxy &b = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
 
-    const auto sent = send("8.8.8.8");
+    const auto sent = sendUdpPacket("8.8.8.8");
     EXPECT_EQ(received(a, ARRIVAL), sent) << "8.8.8.8 did not reach A";
     EXPECT_TRUE(received(b, SILENCE).empty()) << "8.8.8.8 reached B";
 }
@@ -194,7 +213,7 @@ TEST_F(DispatcherTraffic, ExcludedPacketGoesToTheNextProxy)
     test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }), .excludeRoutes = prefixes({ "10.0.0.0/8" }) });
     test::MemProxy &b = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
 
-    const auto sent = send("10.1.1.1");
+    const auto sent = sendUdpPacket("10.1.1.1");
     EXPECT_EQ(received(b, ARRIVAL), sent) << "10.1.1.1 did not reach B";
     EXPECT_TRUE(received(a, SILENCE).empty()) << "10.1.1.1 reached A";
 }
@@ -203,9 +222,9 @@ TEST_F(DispatcherTraffic, PacketWithoutProxyIsDropped)
 {
     test::MemProxy &a = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
 
-    send("8.8.8.8");
+    sendUdpPacket("8.8.8.8");
     EXPECT_TRUE(received(a, SILENCE).empty()) << "8.8.8.8 reached A";
-    const auto sent = send("10.1.1.1");
+    const auto sent = sendUdpPacket("10.1.1.1");
     EXPECT_EQ(received(a, ARRIVAL), sent) << "10.1.1.1 did not reach A";
 }
 
@@ -215,7 +234,7 @@ TEST_F(DispatcherTraffic, DetachedProxyGetsNothing)
     test::MemProxy &b = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
     m_dispatcher.detach(&b);
 
-    const auto sent = send("10.1.1.1");
+    const auto sent = sendUdpPacket("10.1.1.1");
     EXPECT_EQ(received(a, ARRIVAL), sent) << "10.1.1.1 did not reach A after B was detached";
 }
 
@@ -225,7 +244,61 @@ TEST_F(DispatcherTraffic, StalledProxyDoesNotBlockOthers)
     test::MemProxy &b = attach({ .routes = prefixes({ "192.168.0.0/16" }) });
     a.event(ProxyEvent::Down);
 
-    send("10.1.1.1");
-    const auto sent = send("192.168.1.1");
+    sendUdpPacket("10.1.1.1");
+    const auto sent = sendUdpPacket("192.168.1.1");
     EXPECT_EQ(received(b, ARRIVAL), sent) << "192.168.1.1 did not reach B while A was not reading";
+}
+
+TEST_F(DispatcherTraffic, ConnectionStaysOnItsProxy)
+{
+    test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
+    const auto first = sendUdpPacket("10.1.1.1");
+    EXPECT_EQ(received(a, ARRIVAL), first) << "10.1.1.1 did not reach A";
+
+    test::MemProxy &b = attach({ .routes = prefixes({ "10.0.0.0/8" }) });
+    const auto next = sendUdpPacket("10.1.1.1");
+    EXPECT_EQ(received(a, ARRIVAL), next) << "the running connection was classified again when B was attached";
+    EXPECT_TRUE(received(b, SILENCE).empty()) << "the running connection reached B";
+    const auto other = sendUdpPacket("10.1.1.1", 12346);
+    EXPECT_EQ(received(b, ARRIVAL), other) << "a new connection did not reach B";
+}
+
+TEST_F(DispatcherTraffic, DetachResetsTcpConnection)
+{
+    test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
+    test::MemProxy &b = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
+    const auto first = sendTcpPacket("8.8.8.8");
+    EXPECT_EQ(received(a, ARRIVAL), first) << "8.8.8.8 did not reach A";
+    m_dispatcher.detach(&a);
+
+    sendTcpPacket("8.8.8.8");
+    const auto reset = received(m_tun, ARRIVAL);
+    std::size_t l4Offset = 0;
+    ASSERT_EQ(net::FlowKey::parse(reset, l4Offset),
+              (net::FlowKey { .src = *net::IpAddress::parse("8.8.8.8"),
+                              .dst = *net::IpAddress::parse("10.9.9.1"),
+                              .sport = 443,
+                              .dport = 12345,
+                              .proto = IPPROTO_TCP }))
+            << "the app got no reply from 8.8.8.8 after A was detached";
+    const net::TcpView tcp { std::span(reset).subspan(l4Offset).first<net::TcpView::HEADER_LEN>() };
+    EXPECT_EQ(tcp.flags(), net::TcpFlag::RST) << "the reply is not a reset";
+    EXPECT_EQ(tcp.seqNumber(), ACK_NUMBER) << "the reset is outside the app's window";
+    EXPECT_TRUE(received(b, SILENCE).empty()) << "the reset connection reached B";
+
+    const auto after = sendTcpPacket("8.8.8.8");
+    EXPECT_EQ(received(b, ARRIVAL), after) << "the packet after the reset did not reach B";
+}
+
+TEST_F(DispatcherTraffic, DetachDoesNotResetUdpConnection)
+{
+    test::MemProxy &a = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
+    test::MemProxy &b = attach({ .routes = prefixes({ "0.0.0.0/0" }) });
+    const auto first = sendUdpPacket("8.8.8.8");
+    EXPECT_EQ(received(a, ARRIVAL), first) << "8.8.8.8 did not reach A";
+    m_dispatcher.detach(&a);
+
+    const auto next = sendUdpPacket("8.8.8.8");
+    EXPECT_EQ(received(b, ARRIVAL), next) << "the next UDP packet did not reach B after A was detached";
+    EXPECT_TRUE(received(m_tun, SILENCE).empty()) << "the UDP connection got a reset";
 }
