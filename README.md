@@ -99,6 +99,10 @@ All C++ code of the project _should_ be written based on `.clang-format` and `.c
 The original project use rebase approach in pull requests, meaning all the commits made during PR are being put to the `master` branch once PR is "merged".  
 Make commits meaningful, track their amount, and put different features into the separate commits. All commit messages must follow [conventional commits](https://www.conventionalcommits.org/en/v1.0.0/) format
 
+Put logging line(s) only if the code issues an error, or if you're the last one to report: i.e. noone else could do it. A bunch of statements in between leads to the spaghetti later in the log dumps.  
+Errors _should_ not be swallowed.  
+_Do not_ test log statements
+
 ## Troubleshooting
 
 Not yet ready - figure it out yourself :)
