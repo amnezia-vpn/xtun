@@ -77,7 +77,7 @@ namespace libxtun::split
 
     // Check and convert a NULL-terminated list of UTF-8 EXE paths.
     // Remove duplicates ignoring case; NULL or an empty list gives an empty result.
-    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log);
+    ResultXtun<std::vector<std::wstring>> executablePaths(std::vector<std::string> paths, const Log &log);
 
     // Pack native UTF-16 EXE paths into the byte buffer used by the driver.
     ResultXtun<std::vector<std::byte>> packApps(std::span<const std::wstring> paths);

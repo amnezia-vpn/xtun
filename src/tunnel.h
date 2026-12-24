@@ -31,7 +31,19 @@ namespace libxtun
         using TunfactoryFunc = std::function<int(const std::vector<net::IpAddress> &, const std::vector<net::IpPrefix> &,
                                                  const std::vector<net::IpPrefix> &, int)>;
 
-        static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(const libxtun_tunnel_opts &opts, Log log);
+        struct Opts
+        {
+            std::vector<net::IpAddress> dns;
+            std::vector<net::IpAddress> dnsExceptions;
+            std::vector<net::IpPrefix> ifAddrs;
+            std::vector<std::string> excludedApps;
+            std::string serviceName;
+            libxtun_killswitch_mode killswitchMode = LIBXTUN_KILLSWITCH_MODE_DISABLED;
+            int mtu = 0;
+            int macosGroup = 0;
+        };
+
+        static ResultXtun<std::unique_ptr<Tunnel>> fromOpts(Opts opts, Log log);
         static ResultXtun<std::unique_ptr<Tunnel>> fromTunfactory(TunfactoryFunc tunfactory,
                                                                   std::vector<net::IpPrefix> ifaddrs,
                                                                   std::vector<net::IpAddress> defaultDns, Log log);

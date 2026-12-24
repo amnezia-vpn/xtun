@@ -1,5 +1,7 @@
 #include "split_tunnel_windows_data.h"
+#include "log.h"
 #include "util/os_error.h"
+#include "xtun.h"
 
 #include <tlhelp32.h>
 
@@ -163,23 +165,22 @@ namespace libxtun::split
         return nativePath;
     }
 
-    ResultXtun<std::vector<std::wstring>> executablePaths(const char *const *paths, const Log &log)
+    ResultXtun<std::vector<std::wstring>> executablePaths(std::vector<std::string> paths, const Log &log)
     {
+        if (paths.size() >= MAX_ENTRIES) {
+            log.error("app split: excluded_apps has more than ", MAX_ENTRIES, " items");
+            return fail(LIBXTUN_ERR_INVALID_ARGS);
+        }
+
         std::vector<std::wstring> result;
-        if (paths == nullptr) {
-            return result;
-        }
-        for (size_t i = 0; paths[i] != nullptr; ++i) {
-            if (i == MAX_ENTRIES) {
-                log.error("app split: excluded_apps has more than ", MAX_ENTRIES, " items");
-                return fail(LIBXTUN_ERR_INVALID_ARGS);
+        for (std::string path : paths) {
+            auto execPath = executablePath(path, log);
+            if (!execPath) {
+                return fail(execPath.error());
             }
-            auto path = executablePath(paths[i], log);
-            if (!path) {
-                return fail(path.error());
-            }
-            result.push_back(std::move(path).value());
+            result.push_back(std::move(execPath).value());
         }
+        // TODO(td2408): replace with set, and get rid of sorting and stuff
         // Sort in ascending ordinal order, ignoring case, to group equal paths.
         std::sort(result.begin(), result.end(),
                   [](const auto &left, const auto &right) { return comparePaths(left, right) == CSTR_LESS_THAN; });

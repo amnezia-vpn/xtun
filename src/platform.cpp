@@ -1,8 +1,14 @@
 #include "app_split_tunnel.h"
 #include "dns.h"
 #include "killswitch.h"
+#include "log.h"
 #include "router.h"
 #include "tun_device.h"
+#include "util/result.h"
+#include "xtun.h"
+#include <memory>
+#include <string>
+#include <vector>
 
 #if defined(_WIN32)
     #include "dns_windows.cpp"
@@ -120,10 +126,10 @@ namespace libxtun
 #endif
     }
 
-    ResultXtun<std::unique_ptr<AppSplitTunnel>> AppSplitTunnel::create(const char *const *apps, const char *serviceName,
-                                                                       const Log &log)
+    ResultXtun<std::unique_ptr<AppSplitTunnel>> AppSplitTunnel::create(std::vector<std::string> apps,
+                                                                       std::string serviceName, const Log &log)
     {
-        if (apps == nullptr || *apps == nullptr) {
+        if (apps.empty()) {
             return std::unique_ptr<AppSplitTunnel>();
         }
 #if defined(_WIN32) && !defined(_M_ARM64EC) && (defined(_M_X64) || defined(__x86_64__))
@@ -131,11 +137,11 @@ namespace libxtun
         if (!paths) {
             return fail(paths.error());
         }
-        if (serviceName == nullptr || *serviceName == '\0') {
+        if (serviceName.empty()) {
             log.error("app split: split_service_name is empty");
             return fail(LIBXTUN_ERR_INVALID_ARGS);
         }
-        return WindowsSplitTunnel::open(std::move(paths).value(), serviceName, log);
+        return WindowsSplitTunnel::open(std::move(paths).value(), std::move(serviceName), log);
 #else
         (void)serviceName;
         (void)log;

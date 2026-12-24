@@ -346,7 +346,7 @@ protected:
                 << "the tunnel did not connect after attach";
         check(TUNNEL_UP);
         for (const ProbeCase &probeCase : cases) {
-            if (probeCase.expected[TUNNEL_UP] == Tunnel) {
+            if (probeCase.expected[TUNNEL_UP] == ProbeResult::Tunnel) {
                 const ConnectedSocket tcp =
                         libxtun::test::tcpConnect(probeCase.to.host, probeCase.port, PROBE_TIMEOUT);
                 EXPECT_EQ(tcp.error, 0) << "no TCP reply through the tunnel from " << probeCase.to.name << " port "

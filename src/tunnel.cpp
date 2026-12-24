@@ -27,22 +27,6 @@ namespace libxtun
     {
         constexpr int MIN_IPV6_MTU = 1280;
 
-        // Same as cinterop::parseListT, but logs the item that cannot be parsed
-        template<typename T>
-        ResultXtun<std::vector<T>> parseList(const Log &log, const char *field, const char *const *list)
-        {
-            std::vector<T> out;
-            for (std::size_t i = 0; list != nullptr && list[i] != nullptr; ++i) {
-                auto item = T::parse(list[i]);
-                if (!item) {
-                    log.error(field, "[", i, "] \"", list[i], "\" is invalid");
-                    return fail(LIBXTUN_ERR_INVALID_ARGS);
-                }
-                out.push_back(std::move(*item));
-            }
-            return out;
-        }
-
         const char *killswitchModeName(libxtun_killswitch_mode mode)
         {
             switch (mode) {
@@ -80,35 +64,22 @@ namespace libxtun
         }
     }
 
-    ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(const libxtun_tunnel_opts &opts, Log log)
+    ResultXtun<std::unique_ptr<Tunnel>> Tunnel::fromOpts(Opts opts, Log log)
     {
-        auto dnsDefaults = parseList<net::IpAddress>(log, "dns", opts.dns);
-        if (!dnsDefaults) {
-            return fail(dnsDefaults.error());
-        }
-        auto dnsExceptions = parseList<net::IpAddress>(log, "dns_exceptions", opts.dns_exceptions);
-        if (!dnsExceptions) {
-            return fail(dnsExceptions.error());
-        }
-        auto ifAddrs = parseList<net::IpPrefix>(log, "if_addrs", opts.if_addrs);
-        if (!ifAddrs) {
-            return fail(ifAddrs.error());
-        }
         auto tun = std::unique_ptr<Tunnel>(new Tunnel(std::move(log)));
-        auto appSplitTunnel = AppSplitTunnel::create(opts.excluded_apps, opts.split_service_name, tun->m_log);
+        auto appSplitTunnel = AppSplitTunnel::create(opts.excludedApps, opts.serviceName, tun->m_log);
         if (!appSplitTunnel) {
             tun->m_log.error("create: app split failed: ", libxtun_strerror(appSplitTunnel.error()));
             return fail(appSplitTunnel.error());
         }
 
-        tun->m_dnsDefaults = std::move(dnsDefaults).value();
-        tun->m_addrs = std::move(ifAddrs).value();
+        tun->m_dnsDefaults = std::move(opts.dns);
+        tun->m_addrs = std::move(opts.ifAddrs);
         tun->m_device = createTunDevice(tun->m_log);
         tun->m_router = Router::create(*tun, tun->m_log);
         tun->m_splitTunnel = std::move(appSplitTunnel).value();
-        // With exclusions, KillSwitch puts its filters into the driver's WFP sublayer.
-        tun->m_killswitch = Killswitch::create(opts.killswitch_mode, tun->m_log, opts.macos_group,
-                                               std::move(dnsExceptions).value(), tun->m_splitTunnel != nullptr);
+        tun->m_killswitch = Killswitch::create(opts.killswitchMode, tun->m_log, opts.macosGroup,
+                                               std::move(opts.dnsExceptions), tun->m_splitTunnel != nullptr);
 
         auto &dev = tun->m_device;
         auto &router = tun->m_router;
@@ -138,9 +109,6 @@ namespace libxtun
         }
 
         tun->m_dns = Dns::create(dev->ifIndex(), dev->name(), tun->m_log);
-
-        tun->m_log.info("tunnel created: ", dev->name(), ", ifindex ", dev->ifIndex(), ", MTU ", tun->m_defaultMtu,
-                        ", killswitch ", killswitchModeName(opts.killswitch_mode));
         return tun;
     }
 
@@ -455,25 +423,59 @@ namespace libxtun
 
 int libxtun_tunnel_new(struct libxtun_tunnel *tun, const struct libxtun_tunnel_opts *opts)
 {
+    using namespace libxtun;
+
     if (tun == nullptr || opts == nullptr) {
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 
     tun->handle = nullptr;
 
-    auto copied = libxtun::cinterop::readSized(*opts);
+    auto copied = cinterop::readSized(*opts);
     if (!copied) {
         return copied.error();
     }
     const libxtun_tunnel_opts &tunOpts = copied.value();
-    const libxtun::Log log(tun->loghandler, tun->loghandler_priv);
+    const Log log(tun->loghandler, tun->loghandler_priv);
 
-    if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
-        log.error("killswitch_mode ", static_cast<int>(tunOpts.killswitch_mode), " is invalid");
+    if (tunOpts.killswitch_mode < LIBXTUN_KILLSWITCH_MODE_DISABLED
+        || tunOpts.killswitch_mode > LIBXTUN_KILLSWITCH_MODE_LAST) {
+        log.error("\"opts.killswitch_mode\" is invalid");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
+    auto dns = cinterop::parseListT<net::IpAddress>(tunOpts.dns);
+    if (!dns) {
+        log.error("failed to parse \"opts.dns\"");
+        return dns.error();
+    }
+    auto dnsExceptions = cinterop::parseListT<net::IpAddress>(tunOpts.dns_exceptions);
+    if (!dnsExceptions) {
+        log.error("failed to parse \"opts.dns_exceptions\"");
+        return dnsExceptions.error();
+    }
+    auto ifAddrs = cinterop::parseListT<net::IpPrefix>(tunOpts.if_addrs);
+    if (!ifAddrs) {
+        log.error("failed to parse \"opts.if_addrs\"");
+        return ifAddrs.error();
+    }
+    auto excludedApps = cinterop::parseListT<std::string>(tunOpts.excluded_apps);
+    if (!excludedApps) {
+        log.error("failed to parse \"opts.excluded_apps\"");
+        return excludedApps.error();
+    }
 
-    auto res = libxtun::Tunnel::fromOpts(tunOpts, log);
+    auto res = Tunnel::fromOpts(
+            Tunnel::Opts {
+                    .dns = std::move(dns).value(),
+                    .dnsExceptions = std::move(dnsExceptions).value(),
+                    .ifAddrs = std::move(ifAddrs).value(),
+                    .excludedApps = std::move(excludedApps).value(),
+                    .serviceName = tunOpts.split_service_name ? std::string(tunOpts.split_service_name) : std::string(),
+                    .killswitchMode = tunOpts.killswitch_mode,
+                    .mtu = tunOpts.mtu,
+                    .macosGroup = tunOpts.macos_group,
+            },
+            log);
     if (!res) {
         return res.error();
     }
@@ -497,18 +499,20 @@ int libxtun_tunnel_new_from_tunfactory(struct libxtun_tunnel *tun, libxtun_tunfa
     const libxtun_tunfactory &factory = copied.value();
     const Log log(tun->loghandler, tun->loghandler_priv);
     if (!factory.factory_func) {
-        log.error("factory_func is NULL");
+        log.error("\"tunfactory.factory_func\" is NULL");
         return LIBXTUN_ERR_INVALID_ARGS;
     }
 
     tun->handle = nullptr;
 
-    auto ifaddrs = parseList<net::IpPrefix>(log, "if_addrs", factory.if_addrs);
+    auto ifaddrs = cinterop::parseListT<net::IpPrefix>(factory.if_addrs);
     if (!ifaddrs) {
+        log.error("failed to parse \"tunfactory.if_addrs\"");
         return ifaddrs.error();
     }
-    auto dns = parseList<net::IpAddress>(log, "dns", factory.dns);
+    auto dns = cinterop::parseListT<net::IpAddress>(factory.dns);
     if (!dns) {
+        log.error("failed to parse \"tunfactory.dns\"");
         return dns.error();
     }
 

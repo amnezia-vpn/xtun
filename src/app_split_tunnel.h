@@ -7,6 +7,8 @@
 #include "xtun.h"
 
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace libxtun
 {
@@ -20,8 +22,8 @@ namespace libxtun
         virtual libxtun_error updateAddresses() = 0;
         virtual libxtun_error setTrafficBlocked(bool blocked) = 0;
 
-        static ResultXtun<std::unique_ptr<AppSplitTunnel>> create(const char *const *apps, const char *serviceName,
-                                                                  const Log &log);
+        static ResultXtun<std::unique_ptr<AppSplitTunnel>> create(std::vector<std::string> apps,
+                                                                  std::string serviceName, const Log &log);
     };
 }
 

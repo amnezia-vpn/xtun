@@ -3,6 +3,8 @@
 
 #include "xtun.h"
 
+#include <concepts>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -54,6 +56,27 @@ namespace libxtun
         static void append(std::string &message, NUMBER number)
         {
             message += std::to_string(number);
+        }
+
+        template<typename VALUE>
+            requires requires(const VALUE &value) {
+                { value.toString() } -> std::convertible_to<std::string_view>;
+            }
+        static void append(std::string &message, const VALUE &value)
+        {
+            message += value.toString();
+        }
+
+        template<std::ranges::input_range RANGE>
+            requires(!std::convertible_to<const RANGE &, std::string_view>)
+        static void append(std::string &message, const RANGE &range)
+        {
+            std::string_view separator;
+            for (const auto &item : range) {
+                message += separator;
+                append(message, item);
+                separator = ", ";
+            }
         }
 
         Handler m_handler = nullptr;

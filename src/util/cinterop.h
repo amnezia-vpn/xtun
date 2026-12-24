@@ -15,13 +15,16 @@ namespace libxtun::cinterop
         if (list == nullptr) {
             return out;
         }
-        while (*list != nullptr) {
-            auto res = T::parse(*list);
-            if (!res) {
-                return fail(LIBXTUN_ERR_INVALID_ARGS);
+        for (; *list != nullptr; ++list) {
+            if constexpr (requires { T::parse(*list); }) {
+                auto res = T::parse(*list);
+                if (!res) {
+                    return fail(LIBXTUN_ERR_INVALID_ARGS);
+                }
+                out.emplace_back(std::move(*res));
+            } else {
+                out.emplace_back(*list);
             }
-            out.emplace_back(std::move(*res));
-            ++list;
         }
         return out;
     }
