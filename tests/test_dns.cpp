@@ -92,7 +92,7 @@ TEST_F(DnsTunnel, ProxyResolversWinOverTunnelDefaults)
     opts.dns({ TUNNEL_DEFAULT_DNS }).dnsExceptions({ EXCEPTION_DNS });
     const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
     ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.get(), m_log);
+    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
     ASSERT_TRUE(tun) << tun.error();
     ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
 
@@ -106,7 +106,7 @@ TEST_F(DnsTunnel, TunnelDefaultsApplyWhenProxyHasNone)
     opts.dns({ ROUTED_DNS });
     const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
     ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.get(), m_log);
+    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
     ASSERT_TRUE(tun) << tun.error();
     ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
 
@@ -119,7 +119,7 @@ TEST_F(DnsTunnel, NoResolversLeavesHostUntouched)
     TunOpts opts;
     const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), setup.wrapper->defaultCallbacks());
     ASSERT_TRUE(proxy) << proxy.error();
-    const auto tun = Tunnel::fromOpts(opts.get(), m_log);
+    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
     ASSERT_TRUE(tun) << tun.error();
     ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
 
@@ -135,7 +135,7 @@ TEST_F(DnsTunnel, DetachAppliesRemainingResolvers)
     ASSERT_TRUE(firstProxy) << firstProxy.error();
     const auto secondProxy = Proxy::create(second.proto, second.clientA.c_str(), second.wrapper->defaultCallbacks());
     ASSERT_TRUE(secondProxy) << secondProxy.error();
-    const auto tun = Tunnel::fromOpts(opts.get(), m_log);
+    const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
     ASSERT_TRUE(tun) << tun.error();
     ASSERT_EQ(tun.value()->attachProxy(firstProxy.value().get()), LIBXTUN_OK);
     ASSERT_EQ(tun.value()->attachProxy(secondProxy.value().get()), LIBXTUN_OK);
@@ -166,7 +166,7 @@ TEST_F(DnsTunnel, ResolvesThroughTunnel)
         TunOpts opts;
         const auto proxy = Proxy::create(setup.proto, setup.clientA.c_str(), callbacks);
         ASSERT_TRUE(proxy) << proxy.error();
-        const auto tun = Tunnel::fromOpts(opts.get(), m_log);
+        const auto tun = Tunnel::fromOpts(opts.parsed(), m_log);
         ASSERT_TRUE(tun) << tun.error();
         ASSERT_EQ(tun.value()->attachProxy(proxy.value().get()), LIBXTUN_OK);
         ASSERT_TRUE(status.await(LIBXTUN_STATUS_CONNECTED, std::chrono::seconds(5)))
@@ -190,22 +190,20 @@ TEST(DnsOpts, InvalidAddressIsRejected)
     {
         TunOpts opts;
         opts.dns({ TUNNEL_DEFAULT_DNS, "not-an-address" });
-        const auto tun = Tunnel::fromOpts(opts.get(), log);
-        ASSERT_FALSE(tun) << "an invalid entry in dns was accepted";
-        EXPECT_EQ(tun.error(), LIBXTUN_ERR_INVALID_ARGS);
+        libxtun_tunnel tun {};
+        EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_ERR_INVALID_ARGS) << "an invalid entry in dns was accepted";
     }
     {
         TunOpts opts;
         opts.dnsExceptions({ EXCEPTION_DNS, "not-an-address" });
-        const auto tun = Tunnel::fromOpts(opts.get(), log);
-        ASSERT_FALSE(tun) << "an invalid entry in dns_exceptions was accepted";
-        EXPECT_EQ(tun.error(), LIBXTUN_ERR_INVALID_ARGS);
+        libxtun_tunnel tun {};
+        EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_ERR_INVALID_ARGS) << "an invalid entry in dns_exceptions was accepted";
     }
     {
         TunOpts opts;
         opts.dns({ TUNNEL_DEFAULT_DNS }).dnsExceptions({ EXCEPTION_DNS });
-        const auto tun = Tunnel::fromOpts(opts.get(), log);
-        EXPECT_TRUE(tun) << "the same opts with valid entries were rejected";
+        libxtun_tunnel tun {};
+        EXPECT_EQ(libxtun_tunnel_new(&tun, &opts.get()), LIBXTUN_OK) << "the same opts with valid entries were rejected";
     }
 }
 
@@ -248,7 +246,7 @@ TEST(DnsWindows, NetshFallbackWorks)
     const libxtun::Log log(libxtun::test::Logger::tunnelLog, &logger);
 
     TunOpts opts;
-    const auto tun = Tunnel::fromOpts(opts.get(), log);
+    const auto tun = Tunnel::fromOpts(opts.parsed(), log);
     ASSERT_TRUE(tun) << tun.error();
     const std::optional<Adapter> adapter = adapterOf(tun.value()->name());
     ASSERT_TRUE(adapter) << "could not find the adapter " << tun.value()->name();

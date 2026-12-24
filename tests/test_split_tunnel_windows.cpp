@@ -1,4 +1,5 @@
 #include "app_split_tunnel.h"
+#include "log.h"
 #include "split_tunnel_windows.h"
 #include "split_tunnel_windows_data.h"
 #include "util/log.h"
@@ -15,6 +16,8 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -153,17 +156,13 @@ TEST(SplitTunnelData, Utf8IsStrictAndPreservesUnicode)
     EXPECT_FALSE(utf16(std::string(32768, 'a')));
 }
 
-TEST(SplitTunnelData, NullAndEmptyPathListsHaveNoExclusions)
+TEST(SplitTunnelData, EmptyPathListHasNoExclusions)
 {
-    const char *const empty[] = { nullptr };
-    const char *const *lists[] = { nullptr, empty };
     test::Logger logger;
     const Log log(test::Logger::tunnelLog, &logger);
-    for (const auto paths : lists) {
-        const auto result = executablePaths(paths, log);
-        ASSERT_TRUE(result);
-        EXPECT_TRUE(result.value().empty());
-    }
+    const auto result = executablePaths(std::vector<std::string> {}, log);
+    ASSERT_TRUE(result);
+    EXPECT_TRUE(result.value().empty());
 }
 
 TEST_F(SplitTunnelPaths, RejectsRelativeNetworkDeviceAndInvalidPaths)
@@ -181,18 +180,13 @@ TEST_F(SplitTunnelPaths, RejectsRelativeNetworkDeviceAndInvalidPaths)
     EXPECT_FALSE(executablePath(pathUtf8(subdirectory), m_log));
 }
 
-TEST_F(SplitTunnelPaths, CopiesUnicodePathsAndDeduplicatesAliases)
+TEST_F(SplitTunnelPaths, ResolvesUnicodePathsAndDeduplicatesAliases)
 {
     std::string original = pathUtf8(m_imagePath);
     std::string alias = pathUtf8(m_directory / L"." / L"PROBE.EXE");
     std::replace(alias.begin(), alias.end(), '\\', '/');
-    const char *paths[] = { original.c_str(), alias.c_str(), nullptr };
-    const auto result = executablePaths(paths, m_log);
+    const auto result = executablePaths(std::vector<std::string> { original, alias }, m_log);
     ASSERT_TRUE(result);
-
-    original.assign("caller storage released");
-    alias.clear();
-    paths[0] = nullptr;
     ASSERT_EQ(result.value().size(), 1u);
 
     const auto &nativePath = result.value().front();
@@ -219,9 +213,7 @@ TEST_F(SplitTunnelPaths, ResolvesPathsLongerThanMaxPath)
 
 TEST_F(SplitTunnelPaths, CreateRequiresServiceName)
 {
-    const std::string path = pathUtf8(m_imagePath);
-    const char *const apps[] = { path.c_str(), nullptr };
-    const auto result = AppSplitTunnel::create(apps, nullptr, m_log);
+    const auto result = AppSplitTunnel::create({ pathUtf8(m_imagePath) }, "", m_log);
     ASSERT_FALSE(result);
     EXPECT_EQ(result.error(), LIBXTUN_ERR_INVALID_ARGS);
 }
