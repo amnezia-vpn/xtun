@@ -77,8 +77,8 @@ namespace libxtun
         explicit Tunnel(Log log);
 
         void emit(ProxyEvent ev);
-        int applyLocked(const ProxyProfile &profile, const std::string &step);
-        void teardownLocked(const std::string &step);
+        int applyLocked(const ProxyProfile &profile);
+        void teardownLocked();
 
         const Log m_log;
         std::unique_ptr<TunDevice> m_device;
