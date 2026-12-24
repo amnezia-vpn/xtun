@@ -1,5 +1,6 @@
 #include "proxy.h"
 #include "proto/awg.h"
+#include "proto/direct.h"
 #include "proto/xray.h"
 #include "util/cinterop.h"
 #include "xtun.h"
@@ -79,6 +80,7 @@ namespace libxtun
         switch (proto) {
         case LIBXTUN_PROXY_PROTO_AWG: proxy = proto::Awg::create(conf, callbacks); break;
         case LIBXTUN_PROXY_PROTO_XRAY: proxy = proto::Xray::create(conf, callbacks); break;
+        case LIBXTUN_PROXY_PROTO_DIRECT: proxy = proto::Direct::create(conf, callbacks); break;
         }
         if (!proxy) {
             return proxy;

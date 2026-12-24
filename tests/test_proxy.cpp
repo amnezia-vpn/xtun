@@ -127,7 +127,7 @@ TEST_P(ProxySetup, Roundtrip)
     ASSERT_TRUE(status.await(LIBXTUN_STATUS_CONNECTED, seconds(5)));
 }
 
-INSTANTIATE_TEST_SUITE_P(Proxy, ProxySetup, testing::ValuesIn(libxtun::test::SetupBuilder().build()),
+INSTANTIATE_TEST_SUITE_P(Proxy, ProxySetup, testing::ValuesIn(libxtun::test::SetupBuilder().withDirect().build()),
                          [](const testing::TestParamInfo<libxtun::test::Setup> &info) { return info.param.name; });
 
 TEST(ProxyProfile, IncludeIntersectsProxyRoutes)

@@ -3,7 +3,8 @@ package org.amnezia.xtun;
 public final class XtunProxy implements AutoCloseable {
     public enum Proto {
         AWG(1),
-        XRAY(2);
+        XRAY(2),
+        DIRECT(3);
 
         private final int value;
 

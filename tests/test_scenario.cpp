@@ -19,6 +19,16 @@ namespace
     constexpr const char *PROBE_HOST = "example.com";
     constexpr uint16_t PROBE_PORT = 443;
     const std::vector<std::string> PROBE_ADDRS = test::resolve(PROBE_HOST);
+
+    std::vector<std::string> scenarioIfaddrs([[maybe_unused]] const test::Setup &setup)
+    {
+#ifdef __APPLE__
+        if (setup.proto == LIBXTUN_PROXY_PROTO_DIRECT) {
+            return { test::DEFAULT_IFADDR, "fd00:9:9::1" };
+        }
+#endif
+        return { test::DEFAULT_IFADDR };
+    }
 }
 
 class ScenarioSetup : public testing::TestWithParam<test::Setup>
@@ -40,6 +50,7 @@ TEST_P(ScenarioSetup, CommonUse)
 
     // TODO(ygurov): use killswitch in scenario tests
     test::TunOpts opts;
+    opts.ifaddrs(scenarioIfaddrs(p));
     test::Logger log("client");
     test::StatusChecker status;
 
@@ -72,6 +83,7 @@ TEST_P(ScenarioSetup, SeamlessSwitch)
     }
 
     test::TunOpts opts;
+    opts.ifaddrs(scenarioIfaddrs(p));
     test::Logger logA("A");
     test::StatusChecker statusA;
     test::Logger logB("B");
@@ -111,5 +123,6 @@ TEST_P(ScenarioSetup, SeamlessSwitch)
     libxtun_tunnel_free(&tun);
 }
 
-INSTANTIATE_TEST_SUITE_P(Scenario, ScenarioSetup, testing::ValuesIn(test::SetupBuilder().withRoutes(PROBE_ADDRS).build()),
+INSTANTIATE_TEST_SUITE_P(Scenario, ScenarioSetup,
+                         testing::ValuesIn(test::SetupBuilder().withRoutes(PROBE_ADDRS).withDirect().build()),
                          [](const testing::TestParamInfo<test::Setup> &info) { return info.param.name; });

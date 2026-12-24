@@ -4,11 +4,13 @@ public final class XtunProxy: @unchecked Sendable {
     public enum Proto: Sendable {
         case awg
         case xray
+        case direct
 
         var cValue: libxtun_proxy_proto {
             switch self {
             case .awg: return LIBXTUN_PROXY_PROTO_AWG
             case .xray: return LIBXTUN_PROXY_PROTO_XRAY
+            case .direct: return LIBXTUN_PROXY_PROTO_DIRECT
             }
         }
     }

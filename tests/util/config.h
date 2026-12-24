@@ -160,6 +160,18 @@ namespace libxtun::test
             };
         }
 
+        Setup directSetup()
+        {
+            return {
+                .name = "direct",
+                .proto = LIBXTUN_PROXY_PROTO_DIRECT,
+                .clientA = "",
+                .clientB = "",
+                .wrapper = std::make_shared<DummyWrapper>(),
+                .createServer = [](std::string log) { return nullptr; },
+            };
+        }
+
     public:
         SetupBuilder &withPort(uint16_t port)
         {
@@ -176,6 +188,11 @@ namespace libxtun::test
             m_dns = std::move(dns);
             return *this;
         }
+        SetupBuilder &withDirect()
+        {
+            m_direct = true;
+            return *this;
+        }
 
         std::vector<Setup> build()
         {
@@ -187,6 +204,9 @@ namespace libxtun::test
             if (auto setup = xrayRealSetup()) {
                 res.emplace_back(std::move(setup).value());
             }
+            if (m_direct) {
+                res.emplace_back(directSetup());
+            }
             return res;
         }
 
@@ -195,6 +215,7 @@ namespace libxtun::test
         std::string m_ifaddr = DEFAULT_IFADDR_PREFIX;
         std::vector<std::string> m_routes = { DEFAULT_ROUTE_PREFIX };
         std::vector<std::string> m_dns;
+        bool m_direct = false;
     };
 
     struct TunOpts : private NonCopyable
@@ -277,7 +298,7 @@ namespace libxtun::test
     static std::vector<libxtun_proxy_proto> allProtos()
     {
         std::vector<libxtun_proxy_proto> res;
-        for (int i = LIBXTUN_PROXY_PROTO_AWG; i < LIBXTUN_PROXY_PROTO_LAST; i++) {
+        for (int i = LIBXTUN_PROXY_PROTO_AWG; i <= LIBXTUN_PROXY_PROTO_LAST; i++) {
             res.push_back(static_cast<libxtun_proxy_proto>(i));
         }
         return res;

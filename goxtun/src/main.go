@@ -63,6 +63,7 @@ import (
 
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun"
 	"github.com/amnezia-vpn/libxtun/goxtun/awg"
+	"github.com/amnezia-vpn/libxtun/goxtun/direct"
 	"github.com/amnezia-vpn/libxtun/goxtun/xray"
 	"github.com/xtls/xray-core/infra/conf"
 	confserial "github.com/xtls/xray-core/infra/conf/serial"
@@ -358,6 +359,64 @@ func goxtun_xray_downlink_bytes(ctx unsafe.Pointer) C.uint64_t {
 	instance, _ := fromCtx[xray.Instance](ctx)
 
 	return C.uint64_t(instance.DownlinkBytes())
+}
+
+//export goxtun_direct_new
+func goxtun_direct_new(
+	readCb C.goxtun_readcb,
+	writeCb C.goxtun_writecb,
+	mtuCb C.goxtun_mtucb,
+	tunPriv unsafe.Pointer,
+	verbosefCb C.goxtun_logcb,
+	errorfCb C.goxtun_logcb,
+	logPriv unsafe.Pointer,
+	sockCb C.goxtun_sockcb,
+	sockPriv unsafe.Pointer,
+) unsafe.Pointer {
+	logError := wrapLog(errorfCb, logPriv)
+
+	if readCb == nil || mtuCb == nil || writeCb == nil {
+		logError("direct: read, write and mtu callbacks are required")
+		return nil
+	}
+
+	instance, err := direct.NewInstance(direct.Callbacks{
+		Read:    wrapRead(readCb, tunPriv),
+		Write:   wrapWrite(writeCb, tunPriv),
+		MTU:     wrapMTU(mtuCb, tunPriv),
+		Verbose: wrapLog(verbosefCb, logPriv),
+		Error:   logError,
+		Socket:  wrapSocket(sockCb, sockPriv),
+	})
+	if err != nil {
+		logError("direct: new instance: " + err.Error())
+		return nil
+	}
+
+	return toCtx(instance)
+}
+
+//export goxtun_direct_free
+func goxtun_direct_free(ctx unsafe.Pointer) {
+	if ctx == nil {
+		return
+	}
+
+	instance, h := fromCtx[direct.Instance](ctx)
+
+	instance.Close()
+	h.Delete()
+}
+
+//export goxtun_direct_event
+func goxtun_direct_event(ctx unsafe.Pointer, event C.int) {
+	if ctx == nil {
+		return
+	}
+
+	instance, _ := fromCtx[direct.Instance](ctx)
+
+	instance.TriggerEvent(direct.Event(event))
 }
 
 func wrapLog(cb C.goxtun_logcb, priv unsafe.Pointer) func(string) {

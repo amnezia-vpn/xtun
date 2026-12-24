@@ -54,6 +54,7 @@ add_library(${PROJECT_NAME}
     ${CMAKE_CURRENT_LIST_DIR}/src/net/socket.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/awg.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/awg_conf.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/src/proto/direct.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proto/xray.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/platform.cpp
     ${CMAKE_CURRENT_LIST_DIR}/src/proxy.cpp
