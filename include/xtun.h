@@ -111,7 +111,6 @@ struct libxtun_tunnel_opts
     enum libxtun_killswitch_mode killswitch_mode;
     const char *const *if_addrs;
     int mtu;
-    int health_seconds;
     int macos_group;
     /* Windows x64: absolute local EXE paths in UTF-8, terminated by NULL.
      * If it's NULL or an empty, then per-app VPN exclusions are disabled.

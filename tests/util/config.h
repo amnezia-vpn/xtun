@@ -2,10 +2,13 @@
 #define TEST_CONFIG_H
 
 #include "../mock/memserver.h"
+#include "net/ip.h"
 #include "socket.h"
+#include "tunnel.h"
 #include "util/noncopyable.h"
 #include "wrapper.h"
 #include "xtun.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -41,6 +44,8 @@ namespace
         return std::accumulate(std::next(list.begin()), list.end(), list[0],
                                [&sep](std::string acc, const std::string &next) { return std::move(acc) + sep + next; });
     }
+
+    template<typename T> inline constexpr auto parseAs = [](const std::string &s) { return T::parse(s).value(); };
 }
 
 namespace libxtun::test
@@ -231,11 +236,6 @@ namespace libxtun::test
             m_opts.mtu = mtu;
             return *this;
         }
-        TunOpts &healthSeconds(int healthSeconds)
-        {
-            m_opts.health_seconds = healthSeconds;
-            return *this;
-        }
         TunOpts &excludedApps(std::vector<std::string> excludedApps, std::string serviceName)
         {
             m_excludedApps = excludedApps;
@@ -251,6 +251,20 @@ namespace libxtun::test
             m_opts.excluded_apps = toPtrs(m_excludedApps, m_excludedAppsPtrs);
             m_opts.split_service_name = m_splitServiceName.c_str();
             return m_opts;
+        }
+
+        Tunnel::Opts parsed() const
+        {
+            Tunnel::Opts result;
+            std::ranges::transform(m_dns, std::back_inserter(result.dns), parseAs<net::IpAddress>);
+            std::ranges::transform(m_dnsExceptions, std::back_inserter(result.dnsExceptions), parseAs<net::IpAddress>);
+            std::ranges::transform(m_ifaddrs, std::back_inserter(result.ifAddrs), parseAs<net::IpPrefix>);
+            result.excludedApps = m_excludedApps;
+            result.serviceName = m_splitServiceName;
+            result.killswitchMode = m_opts.killswitch_mode;
+            result.mtu = m_opts.mtu;
+            result.macosGroup = m_opts.macos_group;
+            return result;
         }
 
     private:
