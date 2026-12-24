@@ -215,6 +215,11 @@ namespace libxtun
         return m_up.load();
     }
 
+    int LinuxTunDevice::fd() const noexcept
+    {
+        return m_tunFd;
+    }
+
     void LinuxTunDevice::resetReadCancellation() noexcept
     {
         m_readCancelled.store(false, std::memory_order_release);

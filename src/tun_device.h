@@ -38,6 +38,7 @@ namespace libxtun
         virtual const std::string &name() const noexcept = 0;
         virtual int ifIndex() const noexcept = 0;
         virtual bool up() const noexcept = 0;
+        virtual int fd() const noexcept = 0;
 
         virtual void resetReadCancellation() noexcept = 0;
         virtual void wakeRead() noexcept = 0;

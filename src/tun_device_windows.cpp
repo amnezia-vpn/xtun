@@ -176,6 +176,11 @@ namespace libxtun
         return true;
     }
 
+    int WindowsTunDevice::fd() const noexcept
+    {
+        return -1;
+    }
+
     void WindowsTunDevice::resetReadCancellation() noexcept
     {
         m_closing.store(false, std::memory_order_release);

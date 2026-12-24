@@ -31,6 +31,7 @@ namespace libxtun
         const std::string &name() const noexcept override;
         int ifIndex() const noexcept override;
         bool up() const noexcept override;
+        int fd() const noexcept override;
 
         void resetReadCancellation() noexcept override;
         void wakeRead() noexcept override;
