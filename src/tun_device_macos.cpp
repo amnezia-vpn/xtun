@@ -256,6 +256,11 @@ namespace libxtun
         return m_up.load();
     }
 
+    int MacosTunDevice::fd() const noexcept
+    {
+        return m_tunFd;
+    }
+
     void MacosTunDevice::resetReadCancellation() noexcept
     {
         m_readCancelled.store(false, std::memory_order_release);
