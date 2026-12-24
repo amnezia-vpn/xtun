@@ -7,6 +7,7 @@
 #include "proxy.h"
 #include "router.h"
 #include "tun_device.h"
+#include "tunnel_io.h"
 #include "util/cinterop.h"
 #include "util/result.h"
 #include "xtun.h"
@@ -14,6 +15,7 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <span>
 #include <string>
 #include <utility>
@@ -58,9 +60,12 @@ namespace libxtun
 
     Tunnel::~Tunnel()
     {
-        if (m_device) {
-            m_device->stopMonitor();
-            m_device->cancelRead();
+        {
+            std::shared_lock lock(m_deviceMutex);
+            if (m_device) {
+                m_device->stopMonitor();
+                m_device->cancelRead();
+            }
         }
         std::unique_lock lock(m_mutex);
         m_dispatcher.clear();
@@ -248,12 +253,17 @@ namespace libxtun
         if (m_tunfactory) {
             m_dispatcher.event(ProxyEvent::Down);
             if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
-                auto dev = createTunDevice(m_log);
-                if (auto err = dev->adoptFd(fd)) {
-                    m_log.error(step, ": open TUN from the TUN factory failed: ", libxtun_strerror(err));
-                    return failed(err);
+                if (m_device && m_device->fd() == fd) {
+                    m_device->resetReadCancellation();
+                } else {
+                    auto dev = createTunDevice(m_log);
+                    if (auto err = dev->adoptFd(fd)) {
+                        m_log.error(step, ": open TUN from the TUN factory failed: ", libxtun_strerror(err));
+                        return failed(err);
+                    }
+                    std::unique_lock lock(m_deviceMutex);
+                    m_device = std::move(dev);
                 }
-                m_device = std::move(dev);
             } else {
                 m_log.error(step, ": TUN factory failed: ", libxtun_strerror(LIBXTUN_ERR_DEVICE_CREATE));
                 return failed(LIBXTUN_ERR_DEVICE_CREATE);
@@ -359,12 +369,14 @@ namespace libxtun
 
     int Tunnel::read(std::span<std::byte> buf)
     {
-        return m_device->read(buf);
+        std::shared_lock lock(m_deviceMutex);
+        return m_device ? m_device->read(buf) : IO_FATAL;
     }
 
     int Tunnel::write(std::span<const std::byte> packet)
     {
-        return m_device->write(packet);
+        std::shared_lock lock(m_deviceMutex);
+        return m_device ? m_device->write(packet) : IO_FATAL;
     }
 
     void Tunnel::protectSocket(int fd)
@@ -376,17 +388,24 @@ namespace libxtun
 
     void Tunnel::wake()
     {
-        m_device->wakeRead();
+        std::shared_lock lock(m_deviceMutex);
+        if (m_device) {
+            m_device->wakeRead();
+        }
     }
 
     void Tunnel::halt()
     {
-        m_device->cancelRead();
+        std::shared_lock lock(m_deviceMutex);
+        if (m_device) {
+            m_device->cancelRead();
+        }
     }
 
     int Tunnel::mtu() const
     {
-        return m_device->mtu();
+        std::shared_lock lock(m_deviceMutex);
+        return m_device ? m_device->mtu() : 0;
     }
 
     std::vector<net::IpPrefix> Tunnel::addresses()

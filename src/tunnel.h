@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <span>
 #include <string>
 #include <vector>
@@ -77,7 +78,8 @@ namespace libxtun
         std::unique_ptr<AppSplitTunnel> m_splitTunnel;
         std::unique_ptr<Killswitch> m_killswitch;
 
-        std::mutex m_mutex;
+        mutable std::mutex m_mutex;
+        mutable std::shared_mutex m_deviceMutex;
         TunfactoryFunc m_tunfactory;
         std::vector<net::IpPrefix> m_addrs;
         std::vector<net::IpAddress> m_dnsDefaults;
