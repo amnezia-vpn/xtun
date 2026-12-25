@@ -14,6 +14,17 @@ Each component is distributed under its own license as linked below.
 
 ---
 
+## Go runtime patches
+
+`goxtun/patches` holds patches applied to the Go runtime when goxtun is built, so that timers account for time spent in suspend.
+
+- Source: https://git.zx2c4.com/wireguard-android (`tunnel/tools/libwg-go/goruntime-boottime-over-monotonic.diff`)
+- Source: https://git.zx2c4.com/wireguard-apple (`Sources/WireGuardKitGo/goruntime-boottime-over-monotonic.diff`)
+- License: BSD 3-Clause License (patches to the Go source tree)
+- License Text: https://github.com/golang/go/blob/master/LICENSE
+
+---
+
 ## Libsystemd
 
 - Source: https://github.com/systemd/systemd

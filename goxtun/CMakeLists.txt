@@ -78,10 +78,40 @@ if(APPLE)
     endif()
 endif()
 
+set(_go $<TARGET_FILE:golang::go>)
+set(_goroot_env)
+set(_goroot_stamp)
+if(GOOS MATCHES "^(linux|android)$")
+    set(_patch_dir ${CMAKE_CURRENT_LIST_DIR}/patches/linux)
+elseif(GOOS MATCHES "^(darwin|ios)$")
+    set(_patch_dir ${CMAKE_CURRENT_LIST_DIR}/patches/darwin)
+else()
+    set(_patch_dir)
+endif()
+if(_patch_dir)
+    find_program(GOXTUN_PATCH patch REQUIRED)
+    set(_goroot ${GOXTUN_OUT}/goroot)
+    set(_goroot_stamp ${_goroot}/.prepared)
+    set(_prepare_goroot ${CMAKE_CURRENT_LIST_DIR}/cmake/prepare_goroot.cmake)
+    file(GLOB _patches CONFIGURE_DEPENDS ${_patch_dir}/*.diff)
+    add_custom_command(
+        OUTPUT ${_goroot_stamp}
+        COMMAND ${CMAKE_COMMAND}
+                -DGO=$<TARGET_FILE:golang::go> -DPATCH=${GOXTUN_PATCH}
+                -DPATCH_DIR=${_patch_dir} -DOUT=${_goroot}
+                -P ${_prepare_goroot}
+        DEPENDS ${_patches} ${_prepare_goroot}
+        COMMENT "Preparing patched GOROOT for goxtun"
+        VERBATIM)
+    set(_go ${_goroot}/bin/go)
+    set(_goroot_env GOROOT=${_goroot})
+endif()
 
 set(_go_env
     CGO_ENABLED=1
     GOOS=${GOOS}
+    GOTOOLCHAIN=local
+    ${_goroot_env}
     CC=${GOXTUN_CC}
     GOPATH=${GOXTUN_OUT}/go
     GOMODCACHE=${GOXTUN_OUT}/go/pkg/mod
@@ -129,10 +159,10 @@ foreach(_arch IN LISTS _archs)
         COMMAND ${CMAKE_COMMAND} -E env ${_go_env_mods} ${_go_env}
                 GOARCH=${_goarch} GOARM=7
                 "CGO_CFLAGS=${_arch_flags}" "CGO_LDFLAGS=${_arch_flags}"
-                $<TARGET_FILE:golang::go> build -trimpath "-ldflags=${_ldflags}"
+                ${_go} build -trimpath "-ldflags=${_ldflags}"
                     -buildmode=${_buildmode} -o ${_out} .
         WORKING_DIRECTORY ${GOXTUN_SRC}
-        DEPENDS ${_go_sources}
+        DEPENDS ${_go_sources} ${_goroot_stamp}
         COMMENT "Building goxtun (${GOOS}/${_goarch}, ${_buildmode})"
         VERBATIM)
     list(APPEND _slices ${_out})
