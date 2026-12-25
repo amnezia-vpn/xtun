@@ -2,6 +2,7 @@
 #include "net/ip.h"
 #include "net/packet_builder.h"
 #include "net/tcp.h"
+#include "util/bytes.h"
 #include "util/guaranteed.h"
 #include <algorithm>
 #include <array>
@@ -20,11 +21,7 @@ namespace
         return test::guaranteed(net::IpAddress::parse(text));
     }
 
-    template<typename... T> consteval auto makeBytes(T... vs)
-    {
-        ((vs < 0 || vs > 0xFF ? throw std::out_of_range("byte out of range") : void()), ...);
-        return std::array<std::byte, sizeof...(T)> { static_cast<std::byte>(vs)... };
-    }
+    using test::makeBytes;
 }
 
 TEST(NetPacketBuilder, CreatesValidIcmp)

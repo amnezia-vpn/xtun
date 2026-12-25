@@ -17,6 +17,7 @@ set(XTUN_TEST_SOURCES
     test_router.cpp
     test_routing.cpp
     test_scenario.cpp
+    test_track_parser.cpp
     test_tunnel.cpp
 )
 
