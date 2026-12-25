@@ -12,7 +12,7 @@ namespace libxtun::dispatch
     public:
         void set(InjectionIo *io, const ProxyProfile &profile, std::uint64_t priority) override;
         void del(InjectionIo *io) override;
-        InjectionIo *classify(std::span<const std::byte> pkt) const override;
+        InjectionIo *classify(std::span<const std::byte> pkt, std::string_view domain) const override;
 
     private:
         struct Entry

@@ -55,6 +55,25 @@ namespace libxtun::net
         const std::uint16_t raw = htons(value);
         std::memcpy(out.data() + offset, &raw, sizeof(raw));
     }
+
+    inline std::uint32_t readBigEndian32(std::span<const std::byte> data, std::size_t offset) noexcept
+    {
+        if (offset + sizeof(std::uint32_t) > data.size()) {
+            return 0;
+        }
+        std::uint32_t raw = 0;
+        std::memcpy(&raw, data.data() + offset, sizeof(raw));
+        return ntohl(raw);
+    }
+
+    inline void writeBigEndian32(std::span<std::byte> out, std::size_t offset, std::uint32_t value) noexcept
+    {
+        if (offset + sizeof(value) > out.size()) {
+            return;
+        }
+        const std::uint32_t raw = htonl(value);
+        std::memcpy(out.data() + offset, &raw, sizeof(raw));
+    }
 }
 
 #endif // NET_NETWORK_ORDER_H

@@ -46,8 +46,9 @@ namespace libxtun::dispatch
         m_excludeTrie.erase(entry);
     }
 
-    InjectionIo *IpClassifier::classify(std::span<const std::byte> pkt) const
+    InjectionIo *IpClassifier::classify(std::span<const std::byte> pkt, std::string_view domain) const
     {
+        (void)domain;
         auto addr = destinationOf(pkt);
         if (!addr) {
             return nullptr;

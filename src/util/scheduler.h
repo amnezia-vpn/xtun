@@ -1,5 +1,5 @@
-#ifndef HEALTH_SCHEDULER_H
-#define HEALTH_SCHEDULER_H
+#ifndef UTIL_SCHEDULER_H
+#define UTIL_SCHEDULER_H
 
 #include "util/noncopyable.h"
 
@@ -10,10 +10,8 @@
 #include <optional>
 #include <thread>
 
-namespace libxtun::health
+namespace libxtun::util
 {
-    constexpr int DEFAULT_JITTER_PERCENT = 8;
-
     class Scheduler
     {
     public:
@@ -30,7 +28,7 @@ namespace libxtun::health
     class ThreadedScheduler final : public Scheduler, private NonCopyable
     {
     public:
-        ThreadedScheduler(int jitterPercent = DEFAULT_JITTER_PERCENT);
+        explicit ThreadedScheduler(int jitterPercent);
         ~ThreadedScheduler() override;
 
         void start(Tick tick, std::chrono::milliseconds firstDelay) override;
@@ -55,4 +53,4 @@ namespace libxtun::health
     };
 }
 
-#endif // HEALTH_SCHEDULER_H
+#endif // UTIL_SCHEDULER_H

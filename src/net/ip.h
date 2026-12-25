@@ -19,6 +19,7 @@
 namespace libxtun::net
 {
     int ipv6L4Offset(const void *b, int n, uint8_t &proto);
+    int ipv6L4Offset(const void *b, int n, uint8_t &proto, uint16_t &fragOffset);
 
     class IpAddress
     {

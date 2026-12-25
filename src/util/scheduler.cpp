@@ -3,7 +3,7 @@
 #include "util/random.h"
 #include <utility>
 
-namespace libxtun::health
+namespace libxtun::util
 {
     ThreadedScheduler::ThreadedScheduler(int jitterPercent) : m_jitterPercent(jitterPercent)
     {
