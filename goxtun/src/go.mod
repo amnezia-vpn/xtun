@@ -3,7 +3,7 @@ module github.com/amnezia-vpn/libxtun/goxtun
 go 1.27.0
 
 require (
-	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20260814-0.20260813135540-08271d00b330
+	github.com/amnezia-vpn/amneziawg-go/v3 v3.1.20261221
 	github.com/amnezia-vpn/http2 v0.2.0
 	github.com/xtls/xray-core v1.260327.1-0.20261124230344-5d8b20239ff6
 	golang.org/x/net v0.63.0
