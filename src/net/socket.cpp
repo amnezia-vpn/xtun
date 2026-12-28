@@ -4,6 +4,7 @@
 
 #if !defined(_WIN32)
     #include <fcntl.h>
+    #include <netdb.h>
 #endif
 
 namespace libxtun::net
@@ -35,6 +36,28 @@ namespace libxtun::net
     }
 
 #endif
+
+    ResultXtunText<IpAddress> resolve(const std::string &host)
+    {
+#if defined(_WIN32)
+        if (!winsockReady()) {
+            return fail(LIBXTUN_ERR_SYSTEM, "WSAStartup failed");
+        }
+#endif
+        addrinfo hints {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_DGRAM;
+
+        addrinfo *found = nullptr;
+        if (const int rc = ::getaddrinfo(host.c_str(), nullptr, &hints, &found); rc != 0) {
+            return fail(LIBXTUN_ERR_SYSTEM, "getaddrinfo returned " + std::to_string(rc));
+        }
+        const IpAddress ip = found->ai_family == AF_INET6
+                ? IpAddress::fromV6(reinterpret_cast<const sockaddr_in6 *>(found->ai_addr)->sin6_addr)
+                : IpAddress::fromV4(reinterpret_cast<const sockaddr_in *>(found->ai_addr)->sin_addr);
+        ::freeaddrinfo(found);
+        return ip;
+    }
 
     Socket::Socket(Socket &&other) noexcept : m_handle(other.m_handle)
     {

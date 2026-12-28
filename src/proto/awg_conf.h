@@ -1,13 +1,13 @@
 #ifndef AWG_CONF_H
 #define AWG_CONF_H
 
+#include "net/ip.h"
 #include "util/result.h"
 
 #include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <vector>
 #if defined(_WIN32)
     #include <winsock2.h>
@@ -23,7 +23,7 @@ namespace libxtun
     {
         namespace awg
         {
-            template<typename T> using ResultParser = ResultGeneric<T, std::errc>;
+            template<typename T> using ResultParser = ResultXtunText<T>;
 
             template<typename T> struct PlainField
             {
@@ -89,7 +89,7 @@ namespace libxtun
 
             struct EndpointField
             {
-                IpAddrField addr {};
+                net::IpAddress addr;
                 uint16_t port {};
 
                 static ResultParser<EndpointField> fromConf(std::string_view str);
@@ -147,7 +147,7 @@ namespace libxtun
                 }
 
                 Config(Interface iface) : m_iface(iface) { };
-                static ResultXtun<Config> fromConf(const std::string &str);
+                static ResultXtunText<Config> fromConf(const std::string &str);
                 std::string toUapi() const;
 
             private:
