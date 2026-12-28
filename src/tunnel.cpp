@@ -199,15 +199,17 @@ namespace libxtun
 
             if (m_tunfactory) {
                 m_dispatcher.event(ProxyEvent::Down);
-                if (int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu); fd >= 0) {
+                int fd = m_tunfactory(resolvers, profile.includeRoutes, profile.excludeRoutes, mtu);
+                if (fd < 0) {
+                    m_log.error("tunfactory failed to create tunnel: ", fd);
+                    return LIBXTUN_ERR_DEVICE_CREATE;
+                }
+                if (!m_device || m_device->fd() != fd) {
                     auto dev = createTunDevice(m_log);
                     if (auto err = dev->adoptFd(fd)) {
                         return err;
                     }
                     m_device = std::move(dev);
-                } else {
-                    m_log.error("tunfactory failed to create tunnel");
-                    return LIBXTUN_ERR_DEVICE_CREATE;
                 }
                 // Devices created by tunfactory cannot handle any system events
                 // so we notify dispatcher manually
