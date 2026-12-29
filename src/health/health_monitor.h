@@ -2,7 +2,7 @@
 #define HEALTH_HEALTH_MONITOR_H
 
 #include "health/probe.h"
-#include "health/scheduler.h"
+#include "util/scheduler.h"
 #include "xtun.h"
 #include <atomic>
 #include <chrono>
@@ -35,7 +35,7 @@ namespace libxtun::health
 
         HealthMonitor(Activity activity, Probe &probe, HealthListener &listener, HealthIoOptions opts);
         HealthMonitor(Activity activity, Probe &probe, HealthListener &listener, HealthIoOptions opts,
-                      Scheduler &scheduler);
+                      util::Scheduler &scheduler);
         virtual ~HealthMonitor();
 
         void start();
@@ -52,8 +52,8 @@ namespace libxtun::health
         Probe &m_probe;
         HealthListener &m_listener;
         HealthIoOptions m_opts;
-        std::unique_ptr<ThreadedScheduler> m_ownedScheduler;
-        Scheduler &m_scheduler;
+        std::unique_ptr<util::ThreadedScheduler> m_ownedScheduler;
+        util::Scheduler &m_scheduler;
 
         std::atomic<libxtun_status> m_status = LIBXTUN_STATUS_DISCONNECTED;
         std::uint64_t m_tickEpoch = 0;

@@ -1,13 +1,13 @@
 #include "health/dns_query.h"
 #include "net/dns.h"
 #include "net/ip.h"
+#include "util/bytes.h"
 #include "util/guaranteed.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <gtest/gtest.h>
 #include <span>
-#include <stdexcept>
 #include <vector>
 
 using namespace libxtun;
@@ -19,11 +19,7 @@ namespace
         return test::guaranteed(net::IpAddress::parse(text));
     }
 
-    template<typename... T> consteval auto makeBytes(T... vs)
-    {
-        ((vs < 0 || vs > 0xFF ? throw std::out_of_range("byte out of range") : void()), ...);
-        return std::array<std::byte, sizeof...(T)> { static_cast<std::byte>(vs)... };
-    }
+    using test::makeBytes;
 }
 
 TEST(NetDns, HeaderFieldsSetProperly)

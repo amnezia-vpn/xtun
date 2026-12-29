@@ -1,9 +1,9 @@
 #include "health_io.h"
 #include "health/health_monitor.h"
 #include "health/probe.h"
-#include "health/scheduler.h"
 #include "net/ip.h"
 #include "tunnel_io.h"
+#include "util/scheduler.h"
 #include "xtun.h"
 #include <cstddef>
 #include <span>
@@ -16,7 +16,7 @@ namespace libxtun::health
     {
     }
 
-    HealthIo::HealthIo(TunnelIo &io, Probe &probe, HealthListener &listener, HealthIoOptions opts, Scheduler &scheduler)
+    HealthIo::HealthIo(TunnelIo &io, Probe &probe, HealthListener &listener, HealthIoOptions opts, util::Scheduler &scheduler)
         : HealthMonitor([this]() { return m_epoch.load(); }, probe, listener, opts, scheduler), m_io(io)
     {
     }

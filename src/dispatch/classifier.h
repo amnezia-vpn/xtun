@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string_view>
 
 namespace libxtun::dispatch
 {
@@ -16,7 +17,7 @@ namespace libxtun::dispatch
 
         virtual void set(InjectionIo *io, const ProxyProfile &profile, std::uint64_t priority) = 0;
         virtual void del(InjectionIo *io) = 0;
-        virtual InjectionIo *classify(std::span<const std::byte> pkt) const = 0;
+        virtual InjectionIo *classify(std::span<const std::byte> pkt, std::string_view domain) const = 0;
     };
 }
 

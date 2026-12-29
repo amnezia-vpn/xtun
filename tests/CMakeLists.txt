@@ -3,11 +3,13 @@ include(GoogleTest)
 
 set(XTUN_TEST_SOURCES
     test_cinterop.cpp
+    test_conntrack.cpp
     test_contract.cpp
     test_dispatcher.cpp
     test_dns.cpp
     test_killswitch.cpp
     test_net_dns.cpp
+    test_net_flow_key.cpp
     test_net_ip.cpp
     test_net_socket.cpp
     test_net_packet_builder.cpp
@@ -15,6 +17,7 @@ set(XTUN_TEST_SOURCES
     test_router.cpp
     test_routing.cpp
     test_scenario.cpp
+    test_track_parser.cpp
     test_tunnel.cpp
 )
 

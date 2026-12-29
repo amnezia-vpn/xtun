@@ -3,10 +3,10 @@
 
 #include "health/health_monitor.h"
 #include "health/probe.h"
-#include "health/scheduler.h"
 #include "net/ip.h"
 #include "tunnel_io.h"
 #include "util/noncopyable.h"
+#include "util/scheduler.h"
 #include <atomic>
 #include <cstddef>
 #include <span>
@@ -18,7 +18,7 @@ namespace libxtun::health
     {
     public:
         HealthIo(TunnelIo &io, Probe &probe, HealthListener &listener, HealthIoOptions opts);
-        HealthIo(TunnelIo &io, Probe &probe, HealthListener &listener, HealthIoOptions opts, Scheduler &scheduler);
+        HealthIo(TunnelIo &io, Probe &probe, HealthListener &listener, HealthIoOptions opts, util::Scheduler &scheduler);
         ~HealthIo() override;
 
         int write(std::span<const std::byte> packet) override;

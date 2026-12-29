@@ -12,12 +12,19 @@ namespace libxtun::net
 {
     int ipv6L4Offset(const void *b, int n, uint8_t &proto)
     {
+        uint16_t fragOffset = 0;
+        return ipv6L4Offset(b, n, proto, fragOffset);
+    }
+
+    int ipv6L4Offset(const void *b, int n, uint8_t &proto, uint16_t &fragOffset)
+    {
         auto *p = reinterpret_cast<const uint8_t *>(b);
         if (n < 40) {
             return -1;
         }
         uint8_t nh = p[6];
         int off = 40;
+        fragOffset = 0;
 
         for (;;) {
             switch (nh) {
@@ -42,6 +49,7 @@ namespace libxtun::net
                     return -1;
                 }
                 nh = p[off];
+                fragOffset = static_cast<uint16_t>((p[off + 2] << 8 | p[off + 3]) >> 3);
                 off += 8;
             } break;
             case 51: { // IPSec Authentication Header

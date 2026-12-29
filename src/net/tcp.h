@@ -3,6 +3,7 @@
 
 #include "net/ip.h"
 #include "net/view.h"
+#include <algorithm>
 #include <cstddef>
 #include <span>
 #include <type_traits>
@@ -14,6 +15,10 @@ namespace libxtun::net
     {
         inline constexpr uint8_t FIN = 0x01, SYN = 0x02, RST = 0x04, PSH = 0x08, ACK = 0x10, URG = 0x20, ECE = 0x40,
                                  CWR = 0x80;
+    }
+    namespace TcpOption
+    {
+        inline constexpr uint8_t EOL = 0, NOP = 1, MSS = 2, WINDOW_SCALE = 3, SACK_PERMITTED = 4, SACK = 5, TIMESTAMPS = 8;
     }
     // NOLINTEND(readability-identifier-naming)
 
@@ -28,6 +33,10 @@ namespace libxtun::net
             requires(!std::is_const_v<T>)
         {
             return TcpRefT<const T> { m_bytes };
+        }
+        std::span<T, HEADER_LEN> bytes() const noexcept
+        {
+            return m_bytes;
         }
 
         uint16_t sport() const noexcept
@@ -190,6 +199,68 @@ namespace libxtun::net
     static_assert(BasicRef<TcpRef>);
     using TcpView = TcpRefT<const std::byte>;
     static_assert(BasicView<TcpView>);
+
+    template<typename T> class TcpSegmentT
+    {
+    public:
+        explicit TcpSegmentT(std::span<T> l4) noexcept : m_header(l4.template first<TcpView::HEADER_LEN>())
+        {
+            const auto dataOffset = std::clamp<std::size_t>(m_header.dataOffset() * std::size_t { 4 }, TcpView::HEADER_LEN, l4.size());
+            m_options = l4.subspan(TcpView::HEADER_LEN, dataOffset - TcpView::HEADER_LEN);
+            m_payload = l4.subspan(dataOffset);
+        }
+
+        TcpRefT<T> header() const noexcept
+        {
+            return m_header;
+        }
+        std::span<T> options() const noexcept
+        {
+            return m_options;
+        }
+        std::span<T> payload() const noexcept
+        {
+            return m_payload;
+        }
+
+        template<typename F> void forEachOption(F &&func) const
+        {
+            std::size_t i = 0;
+            while (i < m_options.size()) {
+                const auto kind = std::to_integer<uint8_t>(m_options[i]);
+                if (kind == TcpOption::EOL) {
+                    return;
+                }
+                if (kind == TcpOption::NOP) {
+                    ++i;
+                    continue;
+                }
+                const auto len = i + 1 < m_options.size() ? std::to_integer<std::size_t>(m_options[i + 1]) : 0;
+                if (len < 2 || i + len > m_options.size()) {
+                    return;
+                }
+                func(kind, m_options.subspan(i, len));
+                i += len;
+            }
+        }
+        std::span<T> option(uint8_t kind) const noexcept
+        {
+            std::span<T> found;
+            forEachOption([&](uint8_t candidateKind, std::span<T> candidate) {
+                if (candidateKind == kind) {
+                    found = candidate;
+                }
+            });
+            return found;
+        }
+
+    private:
+        TcpRefT<T> m_header;
+        std::span<T> m_options;
+        std::span<T> m_payload;
+    };
+    using TcpSegmentRef = TcpSegmentT<std::byte>;
+    using TcpSegmentView = TcpSegmentT<const std::byte>;
 }
 
 #endif
