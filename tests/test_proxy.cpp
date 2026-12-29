@@ -1,6 +1,7 @@
 #include "mock/memproxy.h"
 #include "mock/memtun.h"
 #include "net/ip.h"
+#include "proto/awg_conf.h"
 #include "proxy.h"
 #include "util/config.h"
 #include "util/log.h"
@@ -193,4 +194,51 @@ TEST(ProxyProfile, DuplicatesRemoved)
     const ProxyProfile profile = proxy.profile();
     EXPECT_EQ(toStrings(profile.includeRoutes), std::vector<std::string>({ "10.1.0.0/16" }));
     EXPECT_EQ(toStrings(profile.excludeRoutes), std::vector<std::string>({ "10.1.2.0/24" }));
+}
+
+TEST(AwgConf, EndpointBecomesNumeric)
+{
+    for (const char *endpoint : { "192.0.2.1:51820", "[2001:db8::1]:51820" }) {
+        const auto res = proto::awg::EndpointField::fromConf(endpoint);
+        ASSERT_TRUE(res) << endpoint;
+        EXPECT_EQ(res.value().toUapi(), endpoint);
+    }
+
+    const auto res = proto::awg::EndpointField::fromConf("localhost:51820");
+    ASSERT_TRUE(res) << res.error().text;
+    const std::string uapi = res.value().toUapi();
+    EXPECT_TRUE(uapi == "127.0.0.1:51820" || uapi == "[::1]:51820") << uapi;
+}
+
+TEST(AwgConf, ResolvesPublicDomain)
+{
+    const auto res = proto::awg::EndpointField::fromConf("dns.google:51820");
+    ASSERT_TRUE(res) << res.error().text;
+    const std::string uapi = res.value().toUapi();
+    EXPECT_TRUE(uapi == "8.8.8.8:51820" || uapi == "8.8.4.4:51820" || uapi == "[2001:4860:4860::8888]:51820"
+                || uapi == "[2001:4860:4860::8844]:51820")
+            << uapi;
+}
+
+TEST(AwgConf, RejectsMalformedEndpoint)
+{
+    for (const char *endpoint : { "bad..name:51820x", "192.0.2.1:65536", ":51820", "2001:db8::1:51820" }) {
+        const auto res = proto::awg::EndpointField::fromConf(endpoint);
+        ASSERT_FALSE(res) << endpoint;
+        EXPECT_EQ(res.error().code, LIBXTUN_ERR_INVALID_ARGS) << endpoint;
+    }
+}
+
+TEST(AwgConf, RejectsDomainInDns)
+{
+    const auto res = proto::awg::Config::fromConf("[Interface]\nDNS = localhost");
+    ASSERT_FALSE(res);
+    EXPECT_EQ(res.error().code, LIBXTUN_ERR_INVALID_ARGS);
+}
+
+TEST(AwgConf, ReportsUnresolvedEndpoint)
+{
+    const auto res = Proxy::create(LIBXTUN_PROXY_PROTO_AWG, "[Peer]\nEndpoint = bad..name:51820", {});
+    ASSERT_FALSE(res);
+    EXPECT_EQ(res.error(), LIBXTUN_ERR_SYSTEM);
 }

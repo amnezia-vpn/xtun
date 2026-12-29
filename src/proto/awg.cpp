@@ -75,8 +75,12 @@ namespace libxtun::proto
     ResultXtun<std::unique_ptr<Awg>> Awg::create(const std::string &str, ClientCallbacks callbacks)
     {
         auto res = awg::Config::fromConf(str);
-        if (!res)
-            return fail(res.error());
+        if (!res) {
+            if (!res.error().text.empty() && callbacks.onLog != nullptr) {
+                callbacks.onLog(res.error().text.c_str(), callbacks.onLogPriv);
+            }
+            return fail(res.error().code);
+        }
 
         auto awg = std::unique_ptr<Awg>(new Awg(callbacks, std::move(res).value()));
         Proxy *proxy = awg.get();

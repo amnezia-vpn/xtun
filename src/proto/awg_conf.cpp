@@ -1,5 +1,6 @@
 #include "awg_conf.h"
 
+#include "net/socket.h"
 #include "util/reflect.h"
 
 #include <algorithm>
@@ -8,9 +9,19 @@
 #include <ranges>
 #include <sstream>
 #include <string>
+#include <system_error>
+#include <variant>
 
 namespace libxtun
 {
+    namespace
+    {
+        Failure<ErrorText> fail(std::errc)
+        {
+            return libxtun::fail(LIBXTUN_ERR_INVALID_ARGS, "");
+        }
+    }
+
     namespace proto
     {
         namespace awg
@@ -229,27 +240,31 @@ namespace libxtun
                     portPart = str.substr(colon + 1);
                 }
 
-                auto res = IpAddrField::fromConf(addrPart);
-                if (!res)
-                    return fail(res.error());
-                field.addr = std::move(res).value();
-
                 const char *end = portPart.data() + portPart.size();
                 auto [p, ec] = std::from_chars(portPart.data(), end, field.port);
                 if (ec != std::errc {})
                     return fail(ec);
-                if (p != end)
+                if (p != end || addrPart.empty())
                     return fail(std::errc::invalid_argument);
+
+                auto ip = net::IpAddress::parse(addrPart);
+                if (!ip) {
+                    auto res = net::resolve(std::string(addrPart));
+                    if (!res)
+                        return fail(res.error().code, "AWG: config: cannot resolve Endpoint: " + res.error().text);
+                    ip = res.value();
+                }
+                field.addr = *ip;
                 return field;
             }
 
             std::string EndpointField::toUapi() const
             {
                 std::ostringstream ss;
-                if (addr.family == AF_INET)
-                    ss << addr.toUapi();
-                else if (addr.family == AF_INET6)
-                    ss << '[' << addr.toUapi() << ']';
+                if (addr.family() == AF_INET)
+                    ss << addr.toString();
+                else if (addr.family() == AF_INET6)
+                    ss << '[' << addr.toString() << ']';
                 ss << ':' << port;
                 return ss.str();
             }
@@ -276,7 +291,7 @@ namespace libxtun
                     return sv.substr(b, e - b + 1);
                 }
 
-                template<auto M> std::errc fromConf(reflect::owner_t<M> &owner, std::string_view str)
+                template<auto M> ResultParser<std::monostate> fromConf(reflect::owner_t<M> &owner, std::string_view str)
                 {
                     using slot = reflect::slot_t<M>;
                     if constexpr (reflect::is_vector_v<slot>) {
@@ -284,16 +299,16 @@ namespace libxtun
                             auto part = trim(std::string_view(range.begin(), range.end()));
                             auto res = reflect::field_t<reflect::slot_t<M>>::fromConf(part);
                             if (!res)
-                                return res.error();
+                                return fail(res.error());
                             (owner.*M).emplace_back(std::move(res).value());
                         }
-                        return std::errc {};
+                        return std::monostate {};
                     } else {
                         auto res = reflect::field_t<slot>::fromConf(str);
                         if (!res)
-                            return res.error();
+                            return fail(res.error());
                         owner.*M = std::move(res).value();
-                        return std::errc {};
+                        return std::monostate {};
                     }
                 }
 
@@ -320,7 +335,7 @@ namespace libxtun
                 template<typename T> struct Item
                 {
                     std::string_view confKey;
-                    std::errc (*fromConf)(T &owner, std::string_view str);
+                    ResultParser<std::monostate> (*fromConf)(T &owner, std::string_view str);
                     std::string (*toUapi)(const T &owner);
                 };
 
@@ -382,18 +397,19 @@ namespace libxtun
                     return std::ranges::equal(a, b, {}, lower, lower);
                 }
 
-                template<typename T, size_t N> std::errc lookupAndParse(const std::array<Item<T>, N> &table, T &owner,
-                                                                        std::string_view key, std::string_view val)
+                template<typename T, size_t N>
+                ResultParser<std::monostate> lookupAndParse(const std::array<Item<T>, N> &table, T &owner,
+                                                            std::string_view key, std::string_view val)
                 {
                     for (const auto &it : table) {
                         if (keysEqual(it.confKey, key))
                             return it.fromConf(owner, val);
                     }
-                    return std::errc::invalid_argument;
+                    return fail(std::errc::invalid_argument);
                 }
             }
 
-            ResultXtun<Config> Config::fromConf(const std::string &str)
+            ResultXtunText<Config> Config::fromConf(const std::string &str)
             {
                 std::istringstream ss(str);
                 std::string line;
@@ -419,15 +435,15 @@ namespace libxtun
 
                     auto eq = sline.find('=');
                     if (eq == std::string::npos)
-                        return fail(LIBXTUN_ERR_INVALID_ARGS);
+                        return fail(std::errc::invalid_argument);
 
                     const auto key = trim(sline.substr(0, eq));
                     const auto val = trim(sline.substr(eq + 1));
 
                     auto res = peer == nullptr ? lookupAndParse(IFACE_ITEMS, iface, key, val)
                                                : lookupAndParse(PEER_ITEMS, *peer, key, val);
-                    if (res != std::errc {})
-                        return fail(LIBXTUN_ERR_INVALID_ARGS);
+                    if (!res)
+                        return fail(res.error());
                 }
 
                 return Config(iface);

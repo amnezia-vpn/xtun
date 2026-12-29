@@ -4,11 +4,13 @@
 #include "net/ip.h"
 #include "net/sys.h" // IWYU pragma: keep
 #include "util/noncopyable.h"
+#include "util/result.h"
 
 #include <chrono>
 #include <cstddef>
 #include <optional>
 #include <span>
+#include <string>
 
 namespace libxtun::net
 {
@@ -26,6 +28,8 @@ namespace libxtun::net
         return fd;
     }
 #endif
+
+    [[nodiscard]] ResultXtunText<IpAddress> resolve(const std::string &host);
 
     class Socket : private NonCopyable
     {
