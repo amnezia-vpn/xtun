@@ -22,7 +22,7 @@
 
 namespace libxtun::test
 {
-    constexpr const char *PROBE_HOST = "example.com";
+    constexpr const char *PROBE_HOST = "dns.google";
     constexpr std::uint16_t PROBE_PORT = 443;
     constexpr auto PROBE_TIMEOUT = std::chrono::milliseconds(2000);
     constexpr std::uint16_t DNS_PORT = 53;
