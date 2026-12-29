@@ -16,7 +16,7 @@ using namespace libxtun;
 
 namespace
 {
-    constexpr const char *PROBE_HOST = "example.com";
+    constexpr const char *PROBE_HOST = "dns.google";
     constexpr uint16_t PROBE_PORT = 443;
     const std::vector<std::string> PROBE_ADDRS = test::resolve(PROBE_HOST);
 }
