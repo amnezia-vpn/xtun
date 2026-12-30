@@ -141,7 +141,9 @@ else()
     set(_suffix .a)
 endif()
 
-file(GLOB_RECURSE _go_sources CONFIGURE_DEPENDS ${GOXTUN_SRC}/*.go)
+file(GLOB_RECURSE _go_sources CONFIGURE_DEPENDS
+    ${GOXTUN_SRC}/*.go
+    ${GOXTUN_SRC}/*.s)
 list(APPEND _go_sources ${GOXTUN_SRC}/go.mod ${GOXTUN_SRC}/go.sum)
 
 set(_slices)
